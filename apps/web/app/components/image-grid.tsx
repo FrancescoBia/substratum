@@ -223,6 +223,7 @@ export function ImageGrid({
                 // The viewer looks this tile up by id on the way back, to check
                 // it is still somewhere the reader can see.
                 data-lightbox-tile={image.id}
+                draggable={false}
                 style={{ viewTransitionName: tileMorphName(image.id) }}
                 // In the mosaic the tile's height already *is* the image's
                 // proportions, so `object-cover` crops nothing — except on a tile

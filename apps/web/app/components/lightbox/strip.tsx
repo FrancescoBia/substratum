@@ -157,7 +157,7 @@ function StripSlot({
         alt={isCurrent ? (image.title ?? "") : ""}
         aria-hidden={isCurrent ? undefined : true}
         data-current={isCurrent ? "" : undefined}
-        draggable={isCurrent}
+        draggable={false}
         // Slots mount mid-glide, as the strip brings them within reach.
         // Decoding them off to the side keeps that from holding up a frame; the
         // open one stays synchronous so the morph from the tile never captures

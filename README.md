@@ -307,6 +307,14 @@ the caveat above, which makes that two things to back up rather than one. Either
 snapshot the volume, or copy the database out with SQLite's backup command and
 archive the images directory alongside it.
 
+With a bucket, **back up the database first, then the bucket.** The two copies
+are never taken at the same instant, and the app always stores an image's bytes
+before it records the image in the database. In that order, every image in the
+database backup is guaranteed to be in the bucket backup, and the worst case is
+a few stray files in the bucket backup that nothing points at, which do no harm.
+The other way round, an image saved between the two copies ends up in the
+database backup without its bytes, and shows as broken after a restore.
+
 **Export all** in the sidebar downloads a zip of your original images plus a
 `manifest.json` describing where each came from and how you'd organized it —
 boards, tags, notes. That's your escape hatch: everything is plain files and JSON,

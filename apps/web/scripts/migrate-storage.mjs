@@ -1,26 +1,30 @@
 /**
- * Copies stored images between the local data directory and an S3-compatible
- * bucket, for moving an instance from one to the other.
+ * Moves an instance's stored images between the local data directory and an
+ * S3-compatible bucket, and switches the library over to the new place.
  *
- *   pnpm migrate:storage             # local disk -> bucket
- *   pnpm migrate:storage --to-disk   # bucket -> local disk
+ *   pnpm migrate:storage                 # local disk -> bucket
+ *   pnpm migrate:storage --to-disk       # bucket -> local disk
+ *   pnpm migrate:storage --record-only   # files already moved another way
  *
- * Switching backends is otherwise not a migration at all: the app simply starts
- * looking somewhere else, and every image saved before the switch 404s while
- * sitting untouched where it was. This closes that gap.
+ * Run it with the bucket settings while the app keeps running on the old ones.
+ * The app records where the library lives and refuses to start against
+ * anywhere else, so the variables alone never move it; this does:
  *
- * Two passes, so nothing saved during the copy is left behind:
+ *   1. Copies everything missing from the target. The long part, with the app
+ *      still serving and saving as usual.
+ *   2. Records the switch (and, for a bucket, writes its marker). From then on
+ *      the running app refuses uploads and deletions but keeps serving every
+ *      image, so nothing new can land in the old place.
+ *   3. Copies whatever was saved during step 1.
  *
- *   1. Run it while the app is still up and serving from the source. This is
- *      the long one, and nothing is down while it runs.
- *   2. Stop the app, run it again, then flip the environment variables and
- *      start the app. Anything saved during the first pass is copied now.
+ * Then the app is restarted with the new settings. Nothing is down at any
+ * point; uploads pause between step 2 and the restart.
  *
- * The second pass is quick because only keys missing at the target are
- * copied. Stored bytes never change for a given key — every key is under a
- * fresh Image id — so a key already at the target already holds the right
- * bytes. That is only true if a write is all-or-nothing: a bucket PUT is, and
- * a file on disk is made so by writing it elsewhere and renaming it into place.
+ * Only keys missing at the target are copied. Stored bytes never change for a
+ * given key — every key is under a fresh Image id — so a key already at the
+ * target already holds the right bytes. That is only true if a write is
+ * all-or-nothing: a bucket PUT is, and a file on disk is made so by writing it
+ * elsewhere and renaming it into place.
  *
  * Nothing at the source is deleted or altered, so the old copies stay as a
  * safety net until the operator clears them by hand, and an interrupted run is
@@ -36,15 +40,34 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { dataDir, imagesDir, s3Config } from "../app/lib/config.server.ts";
-import { listObjectKeys, openObject, putObjectFromFile } from "../app/lib/s3.server.ts";
+import Database from "better-sqlite3";
+import { dataDir, dbPath, imagesDir, s3Config } from "../app/lib/config.server.ts";
+import { readRecordedLocation, recordLocation } from "../app/lib/library-location.server.ts";
+import {
+  listObjectKeys,
+  openObject,
+  putObjectFromFile,
+  readLibraryMarker,
+  RESERVED_PREFIX,
+  writeLibraryMarker,
+} from "../app/lib/s3.server.ts";
 
 /** How many objects to move at once — enough to hide latency. Every copy
  * streams, so this costs connections rather than memory: four 95 MB videos in
  * flight hold a few buffers each, not 95 MB each. */
 const CONCURRENCY = 4;
 
+/**
+ * Where files bound for disk are written before being renamed into place.
+ * Beside the images directory rather than inside it, so a run interrupted
+ * mid-write leaves nothing a later disk-to-bucket copy would mistake for an
+ * image; in the same volume, so the rename is atomic.
+ */
+const partialDir = join(dataDir, ".migrate-partial");
+let partials = 0;
+
 const toDisk = process.argv.includes("--to-disk");
+const recordOnly = process.argv.includes("--record-only");
 const assumeYes = process.argv.includes("--yes") || process.argv.includes("-y");
 
 if (!s3Config) {
@@ -53,6 +76,193 @@ if (!s3Config) {
       "Set S3_BUCKET along with its endpoint and credentials, then run this again.",
   );
   process.exit(1);
+}
+
+const from = toDisk ? "bucket" : "disk";
+const to = toDisk ? "disk" : "bucket";
+
+// The stored prefix always ends in "/"; trimmed here so the label reads cleanly.
+const bucket = s3Config.prefix
+  ? `${s3Config.bucket}/${s3Config.prefix.replace(/\/$/, "")}`
+  : s3Config.bucket;
+const label = { disk: imagesDir, bucket: `bucket ${bucket}` };
+
+const sqlite = openDatabase();
+const recorded = readRecorded();
+await checkMarker();
+
+if (recordOnly) {
+  await recordOnlyRun();
+  process.exit(0);
+}
+
+if ((await copyMissing()) === "failed") process.exit(1);
+
+if (recorded.backend === to) {
+  console.log(`\nThe library is already recorded as in ${label[to]}.${restartAdvice()}`);
+  process.exit(0);
+}
+
+console.log(
+  `\nReady to switch the library to ${label[to]}.\n` +
+    "From now until you restart it with the new settings, the running app keeps showing every\n" +
+    "image but refuses uploads and deletions, so nothing new lands in the old place.",
+);
+if (!assumeYes && !(await confirm("Switch now?"))) {
+  // Deciding not to is a fine outcome, not a failure — exiting non-zero here
+  // makes the package manager report a deliberate answer as a crash.
+  console.log("Not switched. Run this again when you're ready: it copies only what's missing.");
+  process.exit(0);
+}
+
+await claim();
+console.log(`Switched. The library is recorded as in ${label[to]}.\n`);
+
+console.log("Copying anything saved during the first pass…");
+if ((await copyMissing()) === "failed") {
+  console.error("The switch is recorded, so re-running this copies only what's still missing.");
+  process.exit(1);
+}
+console.log(restartAdvice());
+
+/**
+ * Never created here: the app makes the database when it starts, so a missing
+ * file means this is looking in the wrong data directory.
+ */
+function openDatabase() {
+  try {
+    return new Database(dbPath, { fileMustExist: true });
+  } catch (error) {
+    console.error(
+      `Couldn't open the database at ${dbPath}: ${error.message}\n` +
+        "Run this where the app's data directory is (SUBSTRATUM_DATA_DIR).",
+    );
+    process.exit(1);
+  }
+}
+
+function readRecorded() {
+  let location = null;
+  try {
+    location = readRecordedLocation(sqlite);
+  } catch (error) {
+    if (!/no such table/.test(error.message)) throw error;
+  }
+  if (!location) {
+    console.error(
+      "The database doesn't say where the library is yet. Start the app once on this version\n" +
+        "(with its current settings) so it can record that, then run this again.",
+    );
+    process.exit(1);
+  }
+  return location;
+}
+
+/**
+ * The bucket must be this library's own, or unclaimed when moving into it, so
+ * images never get copied into or out of another instance's bucket.
+ */
+async function checkMarker() {
+  const marker = await readLibraryMarker(s3Config);
+  if (marker === recorded.instanceId) return;
+
+  if (marker === null) {
+    if (recorded.backend === "disk" || recordOnly) return;
+    console.error(
+      `${label.bucket} has no Substratum marker, but the library is recorded as in a bucket.\n` +
+        "This isn't the bucket the library is in: check S3_BUCKET and S3_PREFIX.",
+    );
+    process.exit(1);
+  }
+
+  console.error(
+    `${label.bucket} belongs to another Substratum library: its marker holds a different\n` +
+      "instance ID. Check S3_BUCKET and S3_PREFIX.",
+  );
+  if (!recordOnly) process.exit(1);
+  console.error("--record-only will claim it for this library, replacing that marker.\n");
+}
+
+/** Records the target as the library's location, marking the bucket as ours first. */
+async function claim() {
+  if (to === "bucket") await writeLibraryMarker(s3Config, recorded.instanceId);
+  recordLocation(sqlite, { backend: to, instanceId: recorded.instanceId });
+}
+
+/**
+ * For a library whose files were moved some other way — rclone, a provider's
+ * own transfer tool — so the app will start against where they are now.
+ */
+async function recordOnlyRun() {
+  console.log(`Recording the library as in ${label[to]} without copying anything.`);
+  console.log("Only do this if every image is already there: anything missing shows as broken.\n");
+  if (!assumeYes && !(await confirm("Record it?"))) {
+    console.log("Cancelled. Nothing was recorded.");
+    return;
+  }
+  await claim();
+  console.log(`Recorded.${restartAdvice()}`);
+}
+
+function restartAdvice() {
+  const settings =
+    to === "bucket"
+      ? "give the app the same S3_* variables"
+      : "remove the S3_* variables from the app's settings";
+  return `\nNow ${settings} and restart it. ${label[from]} is untouched.`;
+}
+
+/** Copies every key the source has and the target lacks. */
+async function copyMissing() {
+  const [sourceKeys, targetKeys] = await Promise.all([keysIn(from), keysIn(to)]);
+  const alreadyThere = new Set(targetKeys);
+  const keys = sourceKeys.filter((key) => !alreadyThere.has(key));
+
+  if (keys.length === 0) {
+    console.log(
+      sourceKeys.length === 0
+        ? `Nothing to copy — ${label[from]} holds no stored images.`
+        : `Nothing to copy — all ${sourceKeys.length} file(s) are already in ${label[to]}.`,
+    );
+    return "done";
+  }
+
+  console.log(`Copying ${keys.length} file(s)`);
+  console.log(`  from  ${label[from]}`);
+  console.log(`  to    ${label[to]}`);
+  const skipped = sourceKeys.length - keys.length;
+  if (skipped > 0) console.log(`Skipping ${skipped} already there.`);
+  console.log("Nothing at the source is deleted or changed.\n");
+
+  if (to === "disk") {
+    // Anything here is left over from an interrupted run and was never renamed
+    // into place, so it is safe to clear.
+    await rm(partialDir, { recursive: true, force: true });
+    await mkdir(partialDir, { recursive: true });
+  }
+
+  const failures = await copyAll(keys, to === "disk" ? copyToDisk : copyToBucket);
+  if (to === "disk") await rm(partialDir, { recursive: true, force: true });
+
+  if (failures.length > 0) {
+    console.error(`\n${failures.length} of ${keys.length} could not be copied:`);
+    for (const { item, error } of failures.slice(0, 10)) {
+      console.error(`  ${item}: ${error.message}`);
+    }
+    if (failures.length > 10) console.error(`  … and ${failures.length - 10} more`);
+    console.error("\nRe-run to retry: only what is still missing is copied.");
+    return "failed";
+  }
+
+  console.log(`Copied ${keys.length} file(s).`);
+  return "done";
+}
+
+/** The app's own objects (marker, probes) stay where they are. */
+async function keysIn(backend) {
+  if (backend === "disk") return localKeys(imagesDir);
+  const keys = await listObjectKeys(s3Config, "");
+  return keys.filter((key) => !key.startsWith(RESERVED_PREFIX));
 }
 
 /** Every file under the images directory, as adapter-relative keys. */
@@ -78,6 +288,19 @@ async function localKeys(root) {
 
   await walk(root);
   return keys;
+}
+
+async function copyToDisk(key) {
+  const path = localPathFor(key);
+  const partial = join(partialDir, String(partials++));
+  const { body } = await openObject(s3Config, key);
+  await pipeline(Readable.fromWeb(body), createWriteStream(partial));
+  await mkdir(dirname(path), { recursive: true });
+  await rename(partial, path);
+}
+
+async function copyToBucket(key) {
+  await putObjectFromFile(s3Config, key, join(imagesDir, key));
 }
 
 /**
@@ -130,97 +353,3 @@ async function copyAll(items, work) {
   if (tty) process.stdout.write("\n");
   return failures;
 }
-
-// The stored prefix always ends in "/"; trimmed here so the label reads cleanly.
-const bucket = s3Config.prefix
-  ? `${s3Config.bucket}/${s3Config.prefix.replace(/\/$/, "")}`
-  : s3Config.bucket;
-
-/**
- * Where files bound for disk are written before being renamed into place.
- * Beside the images directory rather than inside it, so a run interrupted
- * mid-write leaves nothing a later disk-to-bucket copy would mistake for an
- * image; in the same volume, so the rename is atomic.
- */
-const partialDir = join(dataDir, ".migrate-partial");
-
-const [sourceKeys, targetKeys] = await Promise.all(
-  toDisk
-    ? [listObjectKeys(s3Config, ""), localKeys(imagesDir)]
-    : [localKeys(imagesDir), listObjectKeys(s3Config, "")],
-);
-const alreadyThere = new Set(targetKeys);
-const keys = sourceKeys.filter((key) => !alreadyThere.has(key));
-const skipped = sourceKeys.length - keys.length;
-
-const source = toDisk ? `bucket ${bucket}` : imagesDir;
-const target = toDisk ? imagesDir : `bucket ${bucket}`;
-
-let partials = 0;
-const copy = toDisk
-  ? async (key) => {
-      const path = localPathFor(key);
-      const partial = join(partialDir, String(partials++));
-      const { body } = await openObject(s3Config, key);
-      await pipeline(Readable.fromWeb(body), createWriteStream(partial));
-      await mkdir(dirname(path), { recursive: true });
-      await rename(partial, path);
-    }
-  : async (key) => putObjectFromFile(s3Config, key, join(imagesDir, key));
-
-if (sourceKeys.length === 0) {
-  console.log(`Nothing to copy — ${source} holds no stored images.`);
-  process.exit(0);
-}
-
-/** The last step, once the target holds everything. */
-const switchOver = toDisk
-  ? "unset the S3_* variables and start the app to serve from disk."
-  : "set the S3_* variables and start the app to serve from the bucket.";
-
-if (keys.length === 0) {
-  console.log(`Nothing to copy — all ${sourceKeys.length} file(s) are already in ${target}.`);
-  console.log(`\nIf the app is stopped, ${switchOver}`);
-  process.exit(0);
-}
-
-console.log(`Copying ${keys.length} file(s)`);
-console.log(`  from  ${source}`);
-console.log(`  to    ${target}`);
-if (skipped > 0) console.log(`Skipping ${skipped} already there.`);
-console.log("Nothing at the source is deleted or changed.\n");
-
-if (!assumeYes && !(await confirm("Continue?"))) {
-  // Deciding not to is a fine outcome, not a failure — exiting non-zero here
-  // makes the package manager report a deliberate answer as a crash.
-  console.log("Cancelled. Nothing was copied.");
-  process.exit(0);
-}
-
-if (toDisk) {
-  // Anything here is left over from an interrupted run and was never renamed
-  // into place, so it is safe to clear.
-  await rm(partialDir, { recursive: true, force: true });
-  await mkdir(partialDir, { recursive: true });
-}
-
-const failures = await copyAll(keys, copy);
-if (toDisk) await rm(partialDir, { recursive: true, force: true });
-
-if (failures.length > 0) {
-  console.error(`\n${failures.length} of ${keys.length} could not be copied:`);
-  for (const { item, error } of failures.slice(0, 10)) {
-    console.error(`  ${item}: ${error.message}`);
-  }
-  if (failures.length > 10) console.error(`  … and ${failures.length - 10} more`);
-  console.error("\nRe-run to retry: only what is still missing is copied.");
-  process.exit(1);
-}
-
-console.log(`\nCopied ${keys.length} file(s). ${source} is untouched.`);
-// The script cannot tell whether the app is still running, so it says both.
-console.log(
-  "\nIf the app was running during this copy, anything saved meanwhile is not in it yet: " +
-    "stop the app and run this again — it copies only what is missing.\n" +
-    `If the app was stopped, ${switchOver}`,
-);

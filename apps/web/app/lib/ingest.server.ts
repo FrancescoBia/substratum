@@ -12,7 +12,7 @@ import { db, schema } from "~/db/index.server";
 import { extractFrame, probe, type ProbeOutput } from "./ffmpeg.server";
 import { MEDIUM_EDGE, THUMB_EDGE } from "./image-variants";
 import { sniffMedia } from "./media-sniff";
-import { storage, storageKeys } from "./storage.server";
+import { storage, storageBackend, storageKeys, StorageMoving } from "./storage.server";
 import { readHead } from "./upload.server";
 import { describeVideo } from "./video-metadata";
 
@@ -267,7 +267,8 @@ async function commit(
     const failed = writes.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   } catch (error) {
-    await discardStoredBytes(id);
+    // Refused before writing anything, so there is nothing to clean up.
+    if (!(error instanceof StorageMoving)) await discardStoredBytes(id);
     return {
       ok: false,
       code: "server-error",
@@ -276,7 +277,7 @@ async function commit(
   }
 
   try {
-    await db.insert(schema.images).values(row);
+    await db.insert(schema.images).values({ ...row, backend: storageBackend });
   } catch (error) {
     await discardStoredBytes(id);
     return {

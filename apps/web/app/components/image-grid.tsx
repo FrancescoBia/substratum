@@ -139,8 +139,12 @@ export function ImageGrid({
   function closeDetails() {
     const params = new URLSearchParams(location.search);
     params.delete(DETAIL_PARAM);
+    morphFromTile(params.get(LIGHTBOX_PARAM));
     const query = params.toString();
-    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { preventScrollReset: true });
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, {
+      preventScrollReset: true,
+      viewTransition: true,
+    });
   }
 
   // The selection is loaded by the library layout, not per view, so the panel

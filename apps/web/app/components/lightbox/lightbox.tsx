@@ -21,6 +21,13 @@ export type LightboxImage = {
   sourcePageUrl: string | null;
 };
 
+/**
+ * The name the details column slides in and out under, in `app.css`. Toggling
+ * it is a view transition, so the open Image also wears the morph name for it
+ * and glides to its new size instead of cross-fading between the two.
+ */
+const PANEL_TRANSITION_NAME = "lightbox-panel";
+
 const CONTROL =
   "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex items-center justify-center gap-1.5 rounded-full outline-none transition focus-visible:ring-2";
 
@@ -47,7 +54,10 @@ export function Lightbox({
    */
   panel?: React.ReactNode;
 }) {
-  const { index, image, step, close } = useLightboxNavigation(images);
+  // The panel edits one Image, so while it is open the viewer holds still on
+  // that one: no stepping, and no neighbours to step to.
+  const detailsOpen = panel != null;
+  const { index, image, step, close } = useLightboxNavigation(images, !detailsOpen);
 
   return (
     <DialogPrimitive.Root open={image !== null} onOpenChange={(open) => !open && close()}>
@@ -72,7 +82,7 @@ export function Lightbox({
                   index={index}
                   context={context}
                   detailsHref={detailsHref}
-                  detailsOpen={panel != null}
+                  detailsOpen={detailsOpen}
                   onStep={step}
                   onClose={close}
                 />
@@ -83,6 +93,7 @@ export function Lightbox({
               {panel && (
                 <aside
                   aria-label="Image details"
+                  style={{ viewTransitionName: PANEL_TRANSITION_NAME }}
                   className="bg-popover text-popover-foreground absolute inset-0 z-10 overflow-y-auto sm:relative sm:inset-auto sm:z-auto sm:w-105 sm:shrink-0 sm:border-l"
                 >
                   {panel}
@@ -100,7 +111,7 @@ export function Lightbox({
  * Which Image the URL has open, and the two ways to move from it: `step` along
  * the set with ← and →, and `close` back to the grid.
  */
-function useLightboxNavigation(images: LightboxImage[]) {
+function useLightboxNavigation(images: LightboxImage[], canStep: boolean) {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -147,8 +158,8 @@ function useLightboxNavigation(images: LightboxImage[]) {
       const next = images[to];
       intendedId.current = next.id;
 
-      // The panel follows the viewer: if it is open, it has to be open on the
-      // Image now on screen, not the one stepped away from.
+      // An open panel holds the viewer still, but one that has been asked for
+      // and is still loading does not yet, so it has to follow the step.
       const params = new URLSearchParams(location.search);
       params.set(LIGHTBOX_PARAM, next.id);
       if (params.has(DETAIL_PARAM)) params.set(DETAIL_PARAM, next.id);
@@ -161,8 +172,10 @@ function useLightboxNavigation(images: LightboxImage[]) {
     [images, location.pathname, location.search, navigate],
   );
 
+  // Off while stepping is: the arrow keys then belong to whatever has focus,
+  // such as the caret in one of the panel's fields.
   useEffect(() => {
-    if (index === -1) return;
+    if (index === -1 || !canStep) return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "ArrowLeft") {
         event.preventDefault();
@@ -180,7 +193,7 @@ function useLightboxNavigation(images: LightboxImage[]) {
     // where focus happens to be.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [index, step]);
+  }, [index, canStep, step]);
 
   return { index, image, step, close };
 }
@@ -204,6 +217,7 @@ function LightboxBody({
 }) {
   const image = images[index];
   const total = images.length;
+  const canStep = total > 1 && !detailsOpen;
 
   return (
     <>
@@ -225,6 +239,8 @@ function LightboxBody({
               to={detailsHref(image.id)}
               preventScrollReset
               replace
+              viewTransition
+              onClick={() => morphFromTile(image.id)}
               aria-pressed={detailsOpen}
               className={cn(CONTROL, "h-9 px-3", detailsOpen && "bg-muted text-foreground")}
             >
@@ -238,17 +254,21 @@ function LightboxBody({
         </div>
       </div>
 
-      <Strip images={images} index={index} onStep={onStep} onClose={onClose} />
+      <Strip
+        images={images}
+        index={index}
+        showNeighbours={!detailsOpen}
+        onStep={onStep}
+        onClose={onClose}
+      />
 
       <div className="grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-4 px-3 py-3 sm:px-4 sm:py-5">
-        <div>
-          {total > 1 && <StepButton direction={-1} disabled={index === 0} onStep={onStep} />}
-        </div>
+        <div>{canStep && <StepButton direction={-1} disabled={index === 0} onStep={onStep} />}</div>
 
         <ImageFacts image={image} />
 
         <div className="flex justify-end">
-          {total > 1 && <StepButton direction={1} disabled={index === total - 1} onStep={onStep} />}
+          {canStep && <StepButton direction={1} disabled={index === total - 1} onStep={onStep} />}
         </div>
       </div>
     </>

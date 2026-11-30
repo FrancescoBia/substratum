@@ -62,9 +62,13 @@ function Harness() {
   return <Lightbox images={IMAGES} context="Test" />;
 }
 
-async function open() {
-  const Stub = createRoutesStub([{ path: "/", Component: Harness }]);
-  await render(<Stub initialEntries={["/?view=a"]} />);
+function HarnessWithPanel() {
+  return <Lightbox images={IMAGES} context="Test" panel={<input aria-label="Title" />} />;
+}
+
+async function open(Component = Harness, id = "a") {
+  const Stub = createRoutesStub([{ path: "/", Component }]);
+  await render(<Stub initialEntries={[`/?view=${id}`]} />);
   await expect.poll(() => document.querySelector("[role=dialog] img[data-current]")).toBeTruthy();
   await settle();
 }
@@ -123,5 +127,33 @@ describe("Lightbox strip", () => {
       '[role=dialog] img[src="/img/b/medium"]',
     )!;
     expectInStep(await sampleStep(() => userEvent.click(neighbour)));
+  });
+});
+
+describe("Lightbox with the details panel open", () => {
+  const shown = () =>
+    [...document.querySelectorAll("[role=dialog] img")].map((el) => el.getAttribute("src"));
+
+  test("shows only the open image, with no way to step", async () => {
+    await open(HarnessWithPanel, "b");
+
+    expect(shown()).toEqual(["/img/b/medium"]);
+    expect(document.querySelector("[role=dialog] button:has(> .sr-only)")?.textContent).toBe(
+      "Close",
+    );
+  });
+
+  test("leaves the arrow keys to the panel", async () => {
+    await open(HarnessWithPanel, "b");
+    const field = document.querySelector<HTMLInputElement>("[role=dialog] input")!;
+    field.value = "ab";
+    field.focus();
+    field.setSelectionRange(2, 2);
+
+    await userEvent.keyboard("{ArrowLeft}");
+    await nextFrame();
+
+    expect(field.selectionStart).toBe(1);
+    expect(shown()).toEqual(["/img/b/medium"]);
   });
 });

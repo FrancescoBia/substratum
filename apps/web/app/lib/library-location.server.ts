@@ -162,7 +162,8 @@ export const messages = {
     "run `migrate:storage --to-disk` to copy the images back to disk and switch.",
   markerMissing:
     "This isn't the bucket your library is in: it has no Substratum marker. Check S3_BUCKET and " +
-    "S3_PREFIX. Moving to another bucket isn't supported yet.",
+    "S3_PREFIX. To move to another bucket, copy the old one into it, `_substratum/` included, " +
+    "or run `migrate:storage --record-only` once the images are there.",
   markerForeign:
     "This bucket belongs to another Substratum library: its marker holds a different instance " +
     "ID. Check S3_BUCKET and S3_PREFIX. If you moved this library's files into it yourself, " +

@@ -266,8 +266,8 @@ export const RESERVED_PREFIX = "_substratum/";
  * Says which library owns the bucket (or the prefix within it): the instance ID
  * recorded in that library's database. Identity goes through this rather than
  * the endpoint or bucket name, so rotating keys or changing the endpoint's
- * address never trips the startup check, and pointing at another bucket always
- * does.
+ * address never trips the startup check, pointing at another bucket does, and a
+ * bucket copied whole, marker included, is recognised as the same library.
  */
 export const LIBRARY_MARKER_KEY = `${RESERVED_PREFIX}library.json`;
 

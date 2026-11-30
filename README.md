@@ -237,9 +237,31 @@ instance. Add `--to-disk` when the files are now on disk.
 pnpm migrate:storage --record-only
 ```
 
-Moving from one bucket to another isn't supported yet. The app refuses to start
-on a new bucket, since it has no marker, so nothing gets written there by
-mistake.
+#### Moving to another bucket
+
+`migrate:storage` only moves between disk and a bucket. To move to another
+bucket, even on the same provider (one R2 bucket to another, say), copy it
+yourself:
+
+1. Stop the app, so nothing is uploaded mid-copy.
+2. Copy everything under the prefix into the new bucket, `_substratum/`
+   included, for example with `rclone sync old:bucket new:bucket`.
+3. Point `S3_BUCKET` (and `S3_ENDPOINT`, the keys and `S3_PREFIX`, if they
+   change) at the new bucket and start the app.
+
+The marker comes across with the images, so the app recognises its library and
+starts. The startup check reads only the marker, not every file, so an image
+that didn't copy shows as broken. If you copied the images but not
+`_substratum/`, the app refuses to start. Run `migrate:storage --record-only`
+against the new bucket to write the marker.
+
+The old bucket still holds a marker naming this library. Once the app is
+running from the new one, delete the old bucket, or at least its
+`_substratum/library.json`. Otherwise pointing the variables back at it by
+mistake would start the app on a stale copy.
+
+If you only change the variables without copying, the app refuses to start on
+the new bucket, since it has no marker, and writes nothing there.
 
 ### Troubleshooting a bucket
 
@@ -264,7 +286,8 @@ to see these. What each error usually means:
   variables went missing from the app's settings. Put them back.
 - **"This isn't the bucket your library is in"** or **"belongs to another
   Substratum library"** — `S3_BUCKET` or `S3_PREFIX` points somewhere other
-  than where the library was recorded. Check both.
+  than where the library was recorded. Check both. If you're moving to a new
+  bucket, see [Moving to another bucket](#moving-to-another-bucket).
 
 ### Behind a reverse proxy
 

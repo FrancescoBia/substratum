@@ -11,11 +11,20 @@ import {
 import { Badge } from "@repo/ui/components/badge";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import { Separator } from "@repo/ui/components/separator";
 import { Textarea } from "@repo/ui/components/textarea";
 import { ExternalLinkIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useBlocker, useFetcher } from "react-router";
 import type { ImageDetail } from "~/lib/library.server";
 import type { action as imageAction } from "~/routes/image.$id";
@@ -56,6 +65,7 @@ export function DetailPanelBody({
   const edit = useFetcher();
   const save = useFetcher<typeof imageAction>();
   const saving = save.state !== "idle";
+  const ids = useId();
   const [tagInput, setTagInput] = useState("");
   const [draft, setDraft] = useState(() => draftOf(image));
   const dirty = !sameDraft(draft, draftOf(image));
@@ -119,7 +129,7 @@ export function DetailPanelBody({
   return (
     <form onSubmit={onSave} className="flex min-h-full flex-col gap-5 px-6 pt-6 text-sm">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="truncate font-medium">{image.displayTitle || "Untitled"}</h2>
+        <h2 className="font-medium text-base text-foreground">Edit Asset</h2>
         <Button
           type="button"
           variant="ghost"
@@ -165,11 +175,10 @@ export function DetailPanelBody({
       {/* Both fields are editable and both can start empty: a captured title is
           often unhelpful, and an uploaded Image arrives with no source at all. */}
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Name
-          </div>
+        <Field>
+          <FieldLabel htmlFor={`${ids}-name`}>Name</FieldLabel>
           <Input
+            id={`${ids}-name`}
             placeholder={image.sourcePageTitle || "Untitled"}
             value={draft.title}
             maxLength={200}
@@ -177,16 +186,15 @@ export function DetailPanelBody({
           />
           {/* Says why the field looks empty but the Image still has a name. */}
           {!image.title && image.sourcePageTitle && (
-            <p className="text-muted-foreground text-xs">Falling back to the source page title.</p>
+            <FieldDescription>Falling back to the source page title.</FieldDescription>
           )}
-        </div>
+        </Field>
 
-        <div className="flex flex-col gap-1.5">
-          <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Source page
-          </div>
+        <Field data-invalid={urlError !== null}>
+          <FieldLabel htmlFor={`${ids}-source`}>Source page</FieldLabel>
           <div className="flex items-center gap-1.5">
             <Input
+              id={`${ids}-source`}
               type="url"
               inputMode="url"
               placeholder="https://…"
@@ -217,13 +225,11 @@ export function DetailPanelBody({
             )}
           </div>
           {urlError ? (
-            <p className="text-destructive text-xs">{urlError}</p>
+            <FieldError>{urlError}</FieldError>
           ) : (
-            !image.sourcePageUrl && (
-              <p className="text-muted-foreground text-xs">Uploaded — no source page</p>
-            )
+            !image.sourcePageUrl && <FieldDescription>Uploaded — no source page</FieldDescription>
           )}
-        </div>
+        </Field>
 
         <div className="text-muted-foreground text-xs">
           {image.width}×{image.height} · {image.format.toUpperCase()} ·{" "}
@@ -239,42 +245,38 @@ export function DetailPanelBody({
 
       <Separator />
 
-      <div className="flex flex-col gap-2">
-        <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-          Boards
-        </div>
+      <FieldSet>
+        <FieldLegend variant="label">Boards</FieldLegend>
         {boards.length === 0 && (
-          <p className="text-muted-foreground text-xs">
-            No boards yet — create one from the sidebar.
-          </p>
+          <FieldDescription>No boards yet — create one from the sidebar.</FieldDescription>
         )}
-        {boards.map((board) => (
-          <label key={board.id} className="flex cursor-pointer items-center gap-2">
-            <Checkbox
-              checked={draft.boardIds.includes(board.id)}
-              onCheckedChange={(checked) =>
-                update({
-                  boardIds: checked
-                    ? [...draft.boardIds, board.id]
-                    : draft.boardIds.filter((id) => id !== board.id),
-                })
-              }
-            />
-            <span>{board.name}</span>
-            {board.published && (
-              <Badge variant="outline" className="ml-auto text-xs">
-                published
-              </Badge>
-            )}
-          </label>
-        ))}
-      </div>
+        <FieldGroup data-slot="checkbox-group">
+          {boards.map((board) => (
+            <label key={board.id} className="flex cursor-pointer items-center gap-2">
+              <Checkbox
+                checked={draft.boardIds.includes(board.id)}
+                onCheckedChange={(checked) =>
+                  update({
+                    boardIds: checked
+                      ? [...draft.boardIds, board.id]
+                      : draft.boardIds.filter((id) => id !== board.id),
+                  })
+                }
+              />
+              <span>{board.name}</span>
+              {board.published && (
+                <Badge variant="outline" className="ml-auto text-xs">
+                  published
+                </Badge>
+              )}
+            </label>
+          ))}
+        </FieldGroup>
+      </FieldSet>
 
       {TAGS_ENABLED && (
-        <div className="flex flex-col gap-2">
-          <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Tags
-          </div>
+        <Field>
+          <FieldLabel htmlFor={`${ids}-tag`}>Tags</FieldLabel>
           {draft.tags.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {draft.tags.map((tag) => (
@@ -291,6 +293,7 @@ export function DetailPanelBody({
             </div>
           )}
           <Input
+            id={`${ids}-tag`}
             placeholder="Add a tag…"
             value={tagInput}
             onChange={(event) => setTagInput(event.target.value)}
@@ -316,19 +319,18 @@ export function DetailPanelBody({
               ))}
             </div>
           )}
-        </div>
+        </Field>
       )}
 
-      <div className="flex flex-col gap-2">
-        <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-          Note
-        </div>
+      <Field>
+        <FieldLabel htmlFor={`${ids}-note`}>Note</FieldLabel>
         <Textarea
+          id={`${ids}-note`}
           placeholder="Private note…"
           value={draft.note}
           onChange={(event) => update({ note: event.target.value })}
         />
-      </div>
+      </Field>
 
       <Separator />
 
@@ -362,7 +364,7 @@ export function DetailPanelBody({
       {/* Pinned to the bottom of the column however far it has scrolled, so
           the way to keep an edit is never out of sight. */}
       <div className="bg-popover sticky bottom-0 -mx-6 mt-auto flex flex-col gap-2 border-t px-6 py-4">
-        {saveError && <p className="text-destructive text-xs">{saveError}</p>}
+        {saveError && <FieldError>{saveError}</FieldError>}
         <div className="flex justify-end gap-2">
           {/* Closes the panel. With unsaved changes that is a navigation the
               guard holds back to ask about, like any other way out. */}

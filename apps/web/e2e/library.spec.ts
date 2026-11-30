@@ -265,9 +265,18 @@ test.describe("Detail panel", () => {
     await expect(panel.getByPlaceholder("Untitled")).toHaveValue("");
     await panel.getByPlaceholder("Untitled").fill("Brutalist stairwell");
     await saveDetails(page);
-    await expect(detailsPanel(page).getByRole("heading")).toHaveText("Brutalist stairwell");
 
-    await closeDetailsAndViewer(page);
+    // The viewer's title, which comes back once the panel is closed…
+    await page.keyboard.press("Escape");
+    await expect(detailsPanel(page)).toBeHidden();
+    await expect(
+      // A span: the dialog's accessible name is the same text, in a hidden h2.
+      page.getByRole("dialog").locator("span", { hasText: /^Brutalist stairwell$/ }),
+    ).toBeVisible();
+
+    // …and the tile in the grid.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
     await expect(
       page.getByRole("link", { name: "Brutalist stairwell", exact: true }),
     ).toBeVisible();

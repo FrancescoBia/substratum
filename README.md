@@ -192,7 +192,9 @@ because stored images never change once saved.
 
 The first time this version starts, it works out where an existing library is
 and records it: on disk if no bucket is configured, or in the bucket if your
-newest image is there. You don't need to do anything.
+images are there. If some images are in the bucket and others only on disk
+(the variables were switched without migrating), it refuses to start until you
+run `migrate:storage`, which copies the rest across and switches.
 
 #### Clearing the old copies
 

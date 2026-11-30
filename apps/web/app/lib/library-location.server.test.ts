@@ -2,7 +2,9 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { describe, expect, test } from "vitest";
+import { S3Error } from "./s3.server";
 import {
+  classifyBucketError,
   decideStartup,
   fillImageBackends,
   messages,
@@ -99,44 +101,44 @@ describe("with nothing recorded yet", () => {
     expect(decide({ configured: "disk" })).toStrictEqual({ action: "adopt", backend: "disk" });
   });
 
-  test("an existing library whose newest image is in the bucket adopts it", () => {
-    expect(
-      decide({
-        configured: "bucket",
-        marker: answer(null),
-        newestImage: { onDisk: false, inBucket: answer(true) },
-      }),
-    ).toStrictEqual({ action: "adopt", backend: "bucket" });
-  });
+  const located = (total: number, inBucket: number, onDiskOnly: number) =>
+    decide({
+      configured: "bucket",
+      marker: answer(null),
+      originals: answer({ total, inBucket, onDiskOnly }),
+    });
 
-  test("a library copied to the bucket and switched over adopts the bucket", () => {
-    expect(
-      decide({
-        configured: "bucket",
-        marker: answer(null),
-        newestImage: { onDisk: true, inBucket: answer(true) },
-      }),
-    ).toStrictEqual({ action: "adopt", backend: "bucket" });
+  test("an existing library wholly in the bucket adopts it", () => {
+    expect(located(3, 3, 0)).toStrictEqual({ action: "adopt", backend: "bucket" });
   });
 
   test("an existing library only on disk refuses a bucket until migrated", () => {
-    expect(
-      decide({
-        configured: "bucket",
-        marker: answer(null),
-        newestImage: { onDisk: true, inBucket: answer(false) },
-      }),
-    ).toStrictEqual({ action: "refuse", message: messages.libraryOnDisk });
+    expect(located(3, 0, 3)).toStrictEqual({ action: "refuse", message: messages.libraryOnDisk });
+  });
+
+  test("a library split between disk and bucket refuses until the rest is migrated", () => {
+    expect(located(3, 2, 1)).toStrictEqual({
+      action: "refuse",
+      message: messages.librarySplit(1, 3),
+    });
+  });
+
+  test("originals missing from both places don't stop adoption, but are reported", () => {
+    expect(located(3, 2, 0)).toStrictEqual({
+      action: "adopt",
+      backend: "bucket",
+      warning: messages.originalsMissing(1),
+    });
   });
 
   test("an existing library found in neither place refuses", () => {
+    expect(located(3, 0, 0)).toStrictEqual({ action: "refuse", message: messages.libraryNowhere });
+  });
+
+  test("a bucket that can't be listed starts without recording anything", () => {
     expect(
-      decide({
-        configured: "bucket",
-        marker: answer(null),
-        newestImage: { onDisk: false, inBucket: answer(false) },
-      }),
-    ).toStrictEqual({ action: "refuse", message: messages.libraryNowhere });
+      decide({ configured: "bucket", marker: answer(null), originals: unreachable }),
+    ).toStrictEqual({ action: "start", warning: messages.bucketUnreachable(unreachable.detail) });
   });
 
   test("an unreachable bucket starts without recording anything", () => {
@@ -182,5 +184,23 @@ describe("the recorded location", () => {
       { id: "new", backend: "disk" },
       { id: "old", backend: "bucket" },
     ]);
+  });
+});
+
+describe("bucket errors", () => {
+  test("throttling and server errors are a bucket that couldn't answer", () => {
+    expect(classifyBucketError(new S3Error(503, "SlowDown", "slow down")).kind).toBe("unreachable");
+    expect(classifyBucketError(new S3Error(429, "429", "too many")).kind).toBe("unreachable");
+    expect(classifyBucketError(new TypeError("fetch failed")).kind).toBe("unreachable");
+  });
+
+  test("a refusal is a refusal whatever status carried it", () => {
+    expect(classifyBucketError(new S3Error(403, "AccessDenied", "denied")).kind).toBe("rejected");
+    expect(classifyBucketError(new S3Error(404, "NoSuchBucket", "missing")).kind).toBe("rejected");
+    // A per-key denial inside a batch delete's 200 comes back as a 502.
+    expect(classifyBucketError(new S3Error(502, "AccessDenied", "denied")).kind).toBe("rejected");
+    expect(classifyBucketError(new S3Error(502, "InvalidMarker", "not ours")).kind).toBe(
+      "rejected",
+    );
   });
 });

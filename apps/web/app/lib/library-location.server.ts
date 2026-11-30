@@ -46,6 +46,38 @@ export type BucketAnswer<T> =
   | { ok: true; value: T }
   | { ok: false; kind: "unreachable" | "rejected"; detail: string };
 
+/** S3 codes that mean the bucket turned the app away, whatever status carried them. */
+const REFUSALS = new Set([
+  "AccessDenied",
+  "AllAccessDisabled",
+  "InvalidAccessKeyId",
+  "SignatureDoesNotMatch",
+  "NoSuchBucket",
+  "InvalidMarker",
+]);
+
+/**
+ * Sorts a failed bucket call into one that said no and one that couldn't answer.
+ * By code as well as status: a batch delete reports a per-key denial inside a
+ * 200, which the client raises as a 502. Duck-typed on `S3Error`'s fields, since
+ * this module imports nothing at runtime.
+ */
+export function classifyBucketError(error: unknown): {
+  kind: "unreachable" | "rejected";
+  detail: string;
+} {
+  const { status, code, message } = error as {
+    status?: unknown;
+    code?: unknown;
+    message?: unknown;
+  };
+  if (typeof status === "number" && typeof code === "string") {
+    const transient = !REFUSALS.has(code) && (status === 429 || status >= 500);
+    return { kind: transient ? "unreachable" : "rejected", detail: `${code}: ${String(message)}` };
+  }
+  return { kind: "unreachable", detail: error instanceof Error ? error.message : String(error) };
+}
+
 export type StartupFacts = {
   configured: Backend;
   recorded: RecordedLocation | null;
@@ -53,10 +85,11 @@ export type StartupFacts = {
   marker?: BucketAnswer<string | null>;
   /**
    * Only when nothing is recorded yet but Images exist and a bucket is
-   * configured: where the newest Image's original turned up. Whichever place
-   * the app last wrote to is where the library is.
+   * configured: where their originals turned up, every one of them. Before this
+   * check existed, the variables could be flipped without migrating, which
+   * leaves a library split between the two.
    */
-  newestImage?: { onDisk: boolean; inBucket: BucketAnswer<boolean> };
+  originals?: BucketAnswer<{ total: number; inBucket: number; onDiskOnly: number }>;
   libraryEmpty: boolean;
 };
 
@@ -86,14 +119,20 @@ export function decideStartup(facts: StartupFacts): StartupDecision {
   if (marker.value !== null) return refuse(messages.markerForeign);
   if (facts.libraryEmpty) return { action: "adopt", backend: "bucket" };
 
-  const newest = facts.newestImage;
-  if (!newest) throw new Error("The library has Images but the newest one wasn't looked for.");
-  if (!newest.inBucket.ok) return bucketTrouble(newest.inBucket);
+  const originals = facts.originals;
+  if (!originals) throw new Error("The library has Images but their originals weren't looked for.");
+  if (!originals.ok) return bucketTrouble(originals);
+  const { total, inBucket, onDiskOnly } = originals.value;
+  if (inBucket === 0)
+    return refuse(onDiskOnly > 0 ? messages.libraryOnDisk : messages.libraryNowhere);
+  if (onDiskOnly > 0) return refuse(messages.librarySplit(onDiskOnly, total));
   // In both places is an instance that ran the copy and then switched over, as
-  // the migration steps say to.
-  if (newest.inBucket.value) return { action: "adopt", backend: "bucket" };
-  if (newest.onDisk) return refuse(messages.libraryOnDisk);
-  return refuse(messages.libraryNowhere);
+  // the migration steps used to say to. Originals in neither place were already
+  // broken, wherever the library is.
+  const lost = total - inBucket;
+  return lost > 0
+    ? { action: "adopt", backend: "bucket", warning: messages.originalsMissing(lost) }
+    : { action: "adopt", backend: "bucket" };
 }
 
 /**
@@ -128,8 +167,13 @@ export const messages = {
     "This bucket belongs to another Substratum library: its marker holds a different instance " +
     "ID. Check S3_BUCKET and S3_PREFIX. If you moved this library's files into it yourself, " +
     "run `migrate:storage --record-only` to claim it.",
+  librarySplit: (onDisk: number, total: number) =>
+    `${onDisk} of your ${total} images are only on local disk, and the rest are in the bucket. ` +
+    "Run `migrate:storage` to copy the rest into the bucket and switch.",
+  originalsMissing: (count: number) =>
+    `${count} image(s) have no original on disk or in the bucket, and will show as broken.`,
   libraryNowhere:
-    "Your newest image is neither on disk nor in the configured bucket, so there's no telling " +
+    "None of your images is on disk or in the configured bucket, so there's no telling " +
     "where the library is. Check S3_BUCKET and S3_PREFIX. If you moved the files with another " +
     "tool, run `migrate:storage --record-only` to record where they are now.",
   bucketRejected: (detail: string) =>

@@ -34,6 +34,7 @@
  * whatever is actually stored is what gets copied, and the layout can change
  * without this script needing to know.
  */
+import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -88,7 +89,7 @@ const bucket = s3Config.prefix
 const label = { disk: imagesDir, bucket: `bucket ${bucket}` };
 
 const sqlite = openDatabase();
-const recorded = readRecorded();
+const { recorded, wasRecorded } = readRecorded();
 await checkMarker();
 
 if (recordOnly) {
@@ -141,21 +142,28 @@ function openDatabase() {
   }
 }
 
+/**
+ * Nothing recorded means the app refused to adopt a location at startup — a
+ * library split between disk and bucket, say, from before the check existed. It
+ * is taken to be where it is moving from, under a new instance ID that the
+ * switch records.
+ */
 function readRecorded() {
   let location = null;
   try {
     location = readRecordedLocation(sqlite);
   } catch (error) {
     if (!/no such table/.test(error.message)) throw error;
-  }
-  if (!location) {
     console.error(
-      "The database doesn't say where the library is yet. Start the app once on this version\n" +
-        "(with its current settings) so it can record that, then run this again.",
+      "This database predates the storage check. Start the app once on this version, which\n" +
+        "updates the database even if it then refuses to start, and run this again.",
     );
     process.exit(1);
   }
-  return location;
+  return {
+    recorded: location ?? { backend: from, instanceId: randomUUID() },
+    wasRecorded: location !== null,
+  };
 }
 
 /**
@@ -167,7 +175,7 @@ async function checkMarker() {
   if (marker === recorded.instanceId) return;
 
   if (marker === null) {
-    if (recorded.backend === "disk" || recordOnly) return;
+    if (!wasRecorded || recorded.backend === "disk" || recordOnly) return;
     console.error(
       `${label.bucket} has no Substratum marker, but the library is recorded as in a bucket.\n` +
         "This isn't the bucket the library is in: check S3_BUCKET and S3_PREFIX.",

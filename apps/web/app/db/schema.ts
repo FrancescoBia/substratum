@@ -57,8 +57,9 @@ export const images = sqliteTable(
     storageKey: text("storage_key").notNull(),
     /**
      * Where the bytes were first stored. An audit trail, never read to serve
-     * them: the whole library lives in one place, `storage_location`. Null only
-     * on rows from before it was recorded, until startup fills them in.
+     * them: the whole library lives in one place, `storage_location`. Null on
+     * rows from before that was recorded, until startup fills them in, and left
+     * null where startup couldn't tell.
      */
     backend: text("backend", { enum: ["disk", "bucket"] }),
     /** For a video, as displayed — already turned for any rotation it carries. */

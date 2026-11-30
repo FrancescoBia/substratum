@@ -267,7 +267,8 @@ async function commit(
     const failed = writes.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   } catch (error) {
-    // Refused before writing anything, so there is nothing to clean up.
+    // Once the library has moved, deletes are refused too, so whatever did land
+    // stays in the old place, where nothing refers to it.
     if (!(error instanceof StorageMoving)) await discardStoredBytes(id);
     return {
       ok: false,

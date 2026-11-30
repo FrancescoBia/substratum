@@ -3,7 +3,7 @@ import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
-import { count, desc } from "drizzle-orm";
+import { count } from "drizzle-orm";
 import { db, schema } from "~/db/index.server";
 import { formatRange, resolveRange, type ByteRange, type ResolvedRange } from "./byte-range";
 import { imagesDir, s3Config } from "./config.server";
@@ -14,6 +14,7 @@ import {
   readRecordedLocation,
   recordLocation,
   type Backend,
+  classifyBucketError,
   type BucketAnswer,
   type StartupFacts,
 } from "./library-location.server";
@@ -265,14 +266,23 @@ class GuardedStorage implements Storage {
     this.inner = inner;
   }
 
+  /**
+   * Checked again once the bytes have landed. A write that started before the
+   * migration recorded the switch may finish after it, and after the final
+   * copy pass has looked; failing it here keeps its Image out of the database.
+   * One that passes the second check landed before the switch was recorded,
+   * so the final pass, which runs after that, is sure to copy it.
+   */
   async put(key: string, data: Buffer): Promise<void> {
     assertWritable();
-    return this.inner.put(key, data);
+    await this.inner.put(key, data);
+    assertWritable();
   }
 
   async putFile(key: string, path: string): Promise<void> {
     assertWritable();
-    return this.inner.putFile(key, path);
+    await this.inner.putFile(key, path);
+    assertWritable();
   }
 
   get(key: string): Promise<Buffer> {
@@ -310,31 +320,13 @@ async function checkLocation(): Promise<void> {
   if (config) facts.marker = await askBucket(() => readLibraryMarker(config));
 
   if (!recorded && config && images > 0 && facts.marker?.ok && facts.marker.value === null) {
-    const [newest] = await db
-      .select({ storageKey: schema.images.storageKey })
-      .from(schema.images)
-      .orderBy(desc(schema.images.savedAt))
-      .limit(1);
-    facts.newestImage = {
-      onDisk: existsSync(join(imagesDir, newest.storageKey)),
-      inBucket: await askBucket(() =>
-        headObject(config, newest.storageKey).then(
-          () => true,
-          (error) => {
-            if (error instanceof S3Error && error.status === 404) return false;
-            throw error;
-          },
-        ),
-      ),
-    };
+    facts.originals = await askBucket(() => locateOriginals(config));
   }
 
   const decision = decideStartup(facts);
   if (decision.action === "refuse") throw new Error(`[storage] ${decision.message}`);
-  if (decision.warning) {
-    console.warn(`[storage] ${decision.warning}`);
-    return;
-  }
+  if (decision.warning) console.warn(`[storage] ${decision.warning}`);
+  if (decision.action === "start" && decision.warning) return;
 
   if (decision.action === "adopt") {
     const instanceId = randomUUID();
@@ -353,6 +345,20 @@ async function checkLocation(): Promise<void> {
   }
 }
 
+/** One listing of the bucket, rather than a request per Image. */
+async function locateOriginals(config: S3Config) {
+  const stored = new Set(await listObjectKeys(config, ""));
+  const rows = await db.select({ storageKey: schema.images.storageKey }).from(schema.images);
+
+  let inBucket = 0;
+  let onDiskOnly = 0;
+  for (const { storageKey } of rows) {
+    if (stored.has(storageKey)) inBucket++;
+    else if (existsSync(join(imagesDir, storageKey))) onDiskOnly++;
+  }
+  return { total: rows.length, inBucket, onDiskOnly };
+}
+
 function describe(backend: Backend): string {
   return backend === "disk" ? "local disk" : `bucket ${s3Config?.bucket}`;
 }
@@ -363,25 +369,12 @@ function bucketProblem(answer: Extract<BucketAnswer<unknown>, { ok: false }>): v
   console.warn(`[storage] ${messages.bucketUnreachable(answer.detail)}`);
 }
 
-/**
- * Runs one call against the bucket and sorts a failure into a bucket that said
- * no, which retrying won't change, and one that couldn't answer right now.
- */
+/** Runs one call against the bucket, sorting any failure for `decideStartup`. */
 async function askBucket<T>(call: () => Promise<T>): Promise<BucketAnswer<T>> {
   try {
     return { ok: true, value: await call() };
   } catch (error) {
-    if (error instanceof S3Error) {
-      const detail = `${error.code}: ${error.message}`;
-      const transient =
-        error.status === 429 || (error.status >= 500 && error.code !== "InvalidMarker");
-      return { ok: false, kind: transient ? "unreachable" : "rejected", detail };
-    }
-    return {
-      ok: false,
-      kind: "unreachable",
-      detail: error instanceof Error ? error.message : String(error),
-    };
+    return { ok: false, ...classifyBucketError(error) };
   }
 }
 

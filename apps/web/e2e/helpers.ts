@@ -270,3 +270,14 @@ export async function saveDetails(page: Page) {
   await save.click();
   await expect(save).toBeDisabled();
 }
+
+/**
+ * Back to the grid from the details panel. The panel is the layer on top, so
+ * Escape closes it first, and only then the viewer.
+ */
+export async function closeDetailsAndViewer(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(detailsPanel(page)).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+}

@@ -9,6 +9,7 @@ import {
   png,
   resetLibrary,
   saveDetails,
+  closeDetailsAndViewer,
   uploadImages,
   visibleImageIds,
 } from "./helpers";
@@ -63,7 +64,7 @@ test.describe("Stream and upload", () => {
     await openDetails(page);
     await page.getByRole("dialog").getByRole("checkbox").first().click();
     await saveDetails(page);
-    await page.keyboard.press("Escape");
+    await closeDetailsAndViewer(page);
 
     await layoutButton.click();
     await expect(layoutButton).toHaveAccessibleName("Grid type: Mosaic");
@@ -162,28 +163,39 @@ test.describe("Detail panel", () => {
     await expect(panel.locator("a[href$='/original'] img")).toBeHidden();
   });
 
-  test("is never opened by the viewer on its own, and its control toggles", async ({
+  test("is never opened by the viewer on its own, and takes the viewer's captions' place", async ({
     page,
     request,
   }) => {
-    await uploadImages(request, 1);
+    await uploadImages(request, 2);
     await page.goto("/");
     await openViewer(page);
 
     // Looking is not editing: opening the viewer brings no panel with it.
     await expect(page).not.toHaveURL(/image=/);
-    const details = page.getByRole("link", { name: "Details" });
-    await expect(details).toHaveAttribute("aria-pressed", "false");
+    const viewer = page.getByRole("dialog");
+    const details = viewer.getByRole("link", { name: "Details" });
+    await expect(viewer.getByText("1 / 2")).toBeVisible();
+    const facts = viewer.locator("p", { hasText: "PNG" });
+    await expect(facts).toBeVisible();
 
     await details.click();
     await expect(page).toHaveURL(/image=/);
-    await expect(details).toHaveAttribute("aria-pressed", "true");
+    await expect(detailsPanel(page)).toBeVisible();
 
-    // The same control closes it again, leaving the viewer up.
-    await details.click();
+    // The panel describes the Image now, so the viewer's captions, the Details
+    // control and the viewer's own close all go.
+    await expect(details).toBeHidden();
+    await expect(viewer.getByText("1 / 2")).toBeHidden();
+    await expect(facts).toBeHidden();
+    await expect(viewer.getByRole("button", { name: "Close", exact: true })).toBeHidden();
+
+    // Closing the panel brings them back, leaving the viewer up.
+    await detailsPanel(page).getByRole("button", { name: "Cancel" }).click();
     await expect(page).not.toHaveURL(/image=/);
     await expect(page).toHaveURL(/view=/);
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(details).toBeVisible();
+    await expect(viewer.getByText("1 / 2")).toBeVisible();
   });
 
   test("holds the viewer on the image it is editing", async ({ page, request }) => {
@@ -211,7 +223,7 @@ test.describe("Detail panel", () => {
     const name = panel.getByPlaceholder("Untitled");
     await name.fill("Not kept");
 
-    // Closing the viewer is held back to ask, and keeping on editing keeps
+    // Closing the panel is held back to ask, and keeping on editing keeps
     // the draft.
     await page.keyboard.press("Escape");
     const confirm = page.getByRole("alertdialog");
@@ -255,7 +267,7 @@ test.describe("Detail panel", () => {
     await saveDetails(page);
     await expect(detailsPanel(page).getByRole("heading")).toHaveText("Brutalist stairwell");
 
-    await page.keyboard.press("Escape");
+    await closeDetailsAndViewer(page);
     await expect(
       page.getByRole("link", { name: "Brutalist stairwell", exact: true }),
     ).toBeVisible();
@@ -291,7 +303,7 @@ test.describe("Detail panel", () => {
     await saveDetails(page);
     // The captured title stands in again, and was never overwritten.
     await expect(panel.getByText("Falling back to the source page title.")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await closeDetailsAndViewer(page);
     await expect(page.getByRole("link", { name: "Concrete Monthly", exact: true })).toBeVisible();
   });
 
@@ -340,7 +352,7 @@ test.describe("Detail panel", () => {
 
     // The panel is a modal, so everything behind it is aria-hidden — the
     // sidebar is only reachable by role once it's closed.
-    await page.keyboard.press("Escape");
+    await closeDetailsAndViewer(page);
     await expect(page.getByRole("link", { name: /editorial-layout/ })).toBeVisible();
   });
 
@@ -355,7 +367,7 @@ test.describe("Detail panel", () => {
     await darkUi.click();
     await saveDetails(page);
     await expect(darkUi).toBeChecked();
-    await page.keyboard.press("Escape");
+    await closeDetailsAndViewer(page);
 
     const boardLink = page.getByRole("link", { name: /Dark UI/ });
     await expect(boardLink).toContainText("1");
@@ -444,17 +456,23 @@ test.describe("Full-size view", () => {
     await expect(page).not.toHaveURL(/view=/);
   });
 
-  test("closing it takes the details panel with it", async ({ page, request }) => {
+  test("the details panel has to be left before the viewer", async ({ page, request }) => {
     await uploadImages(request, 1);
     await page.goto("/");
     await openDetails(page);
 
-    // The panel is inside this dialog, so it cannot outlive it — a stray
-    // `?image=` would leave the layout loading a selection nothing renders.
+    // No way out of the viewer while the panel is open: its close control is
+    // gone, and Escape closes the panel instead.
+    const viewer = page.getByRole("dialog");
+    await expect(viewer.getByRole("button", { name: "Close", exact: true })).toBeHidden();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toBeHidden();
-    await expect(page).not.toHaveURL(/view=/);
+    await expect(detailsPanel(page)).toBeHidden();
     await expect(page).not.toHaveURL(/image=/);
+    await expect(page).toHaveURL(/view=/);
+
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+    await expect(page).not.toHaveURL(/view=/);
   });
 });
 
@@ -588,7 +606,7 @@ test.describe("Boards", () => {
     await openDetails(page);
     await page.getByRole("dialog").getByRole("checkbox").first().click();
     await saveDetails(page);
-    await page.keyboard.press("Escape");
+    await closeDetailsAndViewer(page);
 
     await page.goto(`/boards/${boardId}`);
     page.on("dialog", (dialog) => dialog.accept());
@@ -612,7 +630,7 @@ test.describe.skip("Tags", () => {
     await panel.getByPlaceholder("Add a tag…").fill("palette");
     await panel.getByPlaceholder("Add a tag…").press("Enter");
     await expect(panel.getByText("palette ×")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await closeDetailsAndViewer(page);
 
     await page.goto("/tag/palette");
     await expect(page.locator("main img")).toHaveCount(1);

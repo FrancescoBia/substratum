@@ -134,13 +134,13 @@ describe("Lightbox with the details panel open", () => {
   const shown = () =>
     [...document.querySelectorAll("[role=dialog] img")].map((el) => el.getAttribute("src"));
 
-  test("shows only the open image, with no way to step", async () => {
+  test("shows only the open image, with no way to step or to close", async () => {
     await open(HarnessWithPanel, "b");
 
     expect(shown()).toEqual(["/img/b/medium"]);
-    expect(document.querySelector("[role=dialog] button:has(> .sr-only)")?.textContent).toBe(
-      "Close",
-    );
+    // Neither the step buttons nor the viewer's own close: the panel has to be
+    // left first.
+    expect(document.querySelectorAll("[role=dialog] button")).toHaveLength(0);
   });
 
   test("leaves the arrow keys to the panel", async () => {

@@ -28,7 +28,8 @@ export function Strip({
    */
   showNeighbours: boolean;
   onStep: (delta: number) => void;
-  onClose: () => void;
+  /** What a click on the surround does. Nothing, while the panel is open. */
+  onClose?: () => void;
 }) {
   // The tile hands the name over for exactly as long as its Image is the one on
   // screen here, so the two are never both wearing it. See `morphFromTile`.

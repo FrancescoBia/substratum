@@ -41,6 +41,7 @@ export function Lightbox({
   context,
   detailsHref,
   panel,
+  onCloseDetails,
 }: {
   images: LightboxImage[];
   /** Where the images are — a Board's name, `Stream` — shown top left. */
@@ -53,6 +54,8 @@ export function Lightbox({
    * focus trap, and the Image stays visible next to what edits it.
    */
   panel?: React.ReactNode;
+  /** Closes the panel, which is what Escape does while it is open. */
+  onCloseDetails?: () => void;
 }) {
   // The panel edits one Image, so while it is open the viewer holds still on
   // that one: no stepping, and no neighbours to step to.
@@ -60,7 +63,16 @@ export function Lightbox({
   const { index, image, step, close } = useLightboxNavigation(images, !detailsOpen);
 
   return (
-    <DialogPrimitive.Root open={image !== null} onOpenChange={(open) => !open && close()}>
+    // While the panel is open it is the layer on top, so it has to be left
+    // before the viewer can be: Escape closes the panel rather than everything.
+    <DialogPrimitive.Root
+      open={image !== null}
+      onOpenChange={(open) => {
+        if (open) return;
+        if (detailsOpen) onCloseDetails?.();
+        else close();
+      }}
+    >
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="bg-background fixed inset-0 z-50 duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
@@ -218,39 +230,47 @@ function LightboxBody({
   const image = images[index];
   const total = images.length;
   const canStep = total > 1 && !detailsOpen;
+  // With the panel open it is the one describing the Image, and the one to
+  // leave first, so the viewer's captions and its way out both step aside. The
+  // rows they sit in stay, empty, so the Image keeps its place between them.
+  const captions = !detailsOpen;
 
   return (
     <>
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-3 pr-3 pl-4 text-sm sm:py-5 sm:pr-6 sm:pl-9">
-        <span className="text-muted-foreground truncate">{context}</span>
-        <span className="text-foreground max-w-[40vw] truncate text-center">{image.title}</span>
+      <div className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center gap-4 py-3 pr-3 pl-4 text-sm sm:py-5 sm:pr-6 sm:pl-9">
+        <span className="text-muted-foreground truncate">{captions && context}</span>
+        <span className="text-foreground max-w-[40vw] truncate text-center">
+          {captions && image.title}
+        </span>
 
         <div className="flex items-center justify-end gap-1">
-          {total > 1 && (
+          {captions && total > 1 && (
             <span className="text-muted-foreground mr-3 tabular-nums">
               {index + 1} / {total}
             </span>
           )}
-          {/* A toggle, not a way out: the panel opens beside the Image and this
-              closes it again. Never open on its own — the viewer is for looking,
-              and the Owner asks for the editing surface when they want it. */}
-          {detailsHref && (
+          {/* Opens the panel beside the Image, and is hidden while it is open:
+              the panel closes itself. Never open on its own — the viewer is for
+              looking, and the Owner asks for the editing surface when they want
+              it. */}
+          {captions && detailsHref && (
             <Link
               to={detailsHref(image.id)}
               preventScrollReset
               replace
               viewTransition
               onClick={() => morphFromTile(image.id)}
-              aria-pressed={detailsOpen}
-              className={cn(CONTROL, "h-9 px-3", detailsOpen && "bg-muted text-foreground")}
+              className={cn(CONTROL, "h-9 px-3")}
             >
               <InfoIcon className="size-4" /> Details
             </Link>
           )}
-          <DialogPrimitive.Close className={cn(CONTROL, "bg-muted text-foreground size-9")}>
-            <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
+          {captions && (
+            <DialogPrimitive.Close className={cn(CONTROL, "bg-muted text-foreground size-9")}>
+              <XIcon className="size-4" />
+              <span className="sr-only">Close</span>
+            </DialogPrimitive.Close>
+          )}
         </div>
       </div>
 
@@ -259,13 +279,13 @@ function LightboxBody({
         index={index}
         showNeighbours={!detailsOpen}
         onStep={onStep}
-        onClose={onClose}
+        onClose={detailsOpen ? undefined : onClose}
       />
 
       <div className="grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-4 px-3 py-3 sm:px-4 sm:py-5">
         <div>{canStep && <StepButton direction={-1} disabled={index === 0} onStep={onStep} />}</div>
 
-        <ImageFacts image={image} />
+        <div>{captions && <ImageFacts image={image} />}</div>
 
         <div className="flex justify-end">
           {canStep && <StepButton direction={1} disabled={index === total - 1} onStep={onStep} />}

@@ -127,13 +127,11 @@ export function ImageGrid({
     return `${location.pathname}?${params}`;
   }
 
-  /** The viewer's Details control — a toggle, so this both opens and closes. */
+  /** The viewer's Details control, which opens the panel on this Image. */
   function detailsHref(id: string) {
     const params = new URLSearchParams(location.search);
-    if (params.get(DETAIL_PARAM) === id) params.delete(DETAIL_PARAM);
-    else params.set(DETAIL_PARAM, id);
-    const query = params.toString();
-    return `${location.pathname}${query ? `?${query}` : ""}`;
+    params.set(DETAIL_PARAM, id);
+    return `${location.pathname}?${params}`;
   }
 
   function closeDetails() {
@@ -261,6 +259,7 @@ export function ImageGrid({
         context={context}
         detailsHref={readOnly ? undefined : detailsHref}
         panel={panel}
+        onCloseDetails={closeDetails}
       />
     </section>
   );

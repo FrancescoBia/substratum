@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  closeDetailsAndViewer,
   createBoard,
   detailsPanel,
   openDetails,
@@ -61,8 +62,7 @@ test("capture every view", async ({ page, request }) => {
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/02-detail-panel.png` });
 
-  await page.keyboard.press("Escape");
-  await expect(viewer).toBeHidden(); // the overlay animates out — don't shoot through it
+  await closeDetailsAndViewer(page); // the overlay animates out — don't shoot through it
   await page.waitForLoadState("networkidle");
   await page.screenshot({ path: `${SHOTS}/03-stream-with-sidebar.png` });
 
@@ -86,8 +86,7 @@ test("capture every view", async ({ page, request }) => {
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/10-detail-panel-mobile.png` });
-  await page.keyboard.press("Escape");
-  await expect(viewer).toBeHidden();
+  await closeDetailsAndViewer(page);
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // Triage mode mid-queue.

@@ -172,9 +172,27 @@ export function DetailPanelBody({
         </a>
       )}
 
-      {/* Both fields are editable and both can start empty: a captured title is
-          often unhelpful, and an uploaded Image arrives with no source at all. */}
       <div className="flex flex-col gap-4">
+        <div className="text-muted-foreground text-xs font-mono flex gap-2 flex-wrap">
+          {[
+            `${image.width}×${image.height}`,
+            image.format.toUpperCase(),
+            image.durationMs !== null && formatDuration(image.durationMs),
+            formatBytes(image.byteSize),
+            // `Saved ${new Date(image.savedAt).toLocaleDateString("en-GB", {
+            //   day: "numeric",
+            //   month: "short",
+            //   year: "numeric",
+            // })}`,
+          ]
+            .filter((v): v is string => typeof v === "string")
+            .map((val) => (
+              <div className="bg-muted px-2 py-1 rounded-md" key={val}>
+                {val}
+              </div>
+            ))}
+        </div>
+
         <Field>
           <FieldLabel htmlFor={`${ids}-name`}>Name</FieldLabel>
           <Input
@@ -224,26 +242,19 @@ export function DetailPanelBody({
               </a>
             )}
           </div>
-          {urlError ? (
-            <FieldError>{urlError}</FieldError>
-          ) : (
-            !image.sourcePageUrl && <FieldDescription>Uploaded — no source page</FieldDescription>
-          )}
+          {urlError && <FieldError>{urlError}</FieldError>}
         </Field>
-
-        <div className="text-muted-foreground text-xs">
-          {image.width}×{image.height} · {image.format.toUpperCase()} ·{" "}
-          {image.durationMs !== null && `${formatDuration(image.durationMs)} · `}
-          {formatBytes(image.byteSize)} · saved{" "}
-          {new Date(image.savedAt).toLocaleDateString("en-GB", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          })}
-        </div>
       </div>
 
-      <Separator />
+      <Field>
+        <FieldLabel htmlFor={`${ids}-note`}>Note</FieldLabel>
+        <Textarea
+          id={`${ids}-note`}
+          placeholder="Add a note here…"
+          value={draft.note}
+          onChange={(event) => update({ note: event.target.value })}
+        />
+      </Field>
 
       <FieldSet>
         <FieldLegend variant="label">Boards</FieldLegend>
@@ -322,50 +333,35 @@ export function DetailPanelBody({
         </Field>
       )}
 
-      <Field>
-        <FieldLabel htmlFor={`${ids}-note`}>Note</FieldLabel>
-        <Textarea
-          id={`${ids}-note`}
-          placeholder="Private note…"
-          value={draft.note}
-          onChange={(event) => update({ note: event.target.value })}
-        />
-      </Field>
-
-      <Separator />
-
-      {/* Not part of the draft: these act at once, like they always have. */}
-      {image.deletedAt ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => send({ intent: "restore" })}
-        >
-          <RotateCcwIcon className="size-4" /> Restore
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-destructive w-fit"
-          onClick={() => {
-            send({ intent: "trash" });
-            leaveWithoutAsking();
-            onClose();
-          }}
-        >
-          <Trash2Icon className="size-4" /> Move to Trash
-        </Button>
-      )}
-
       {/* Pinned to the bottom of the column however far it has scrolled, so
           the way to keep an edit is never out of sight. */}
-      <div className="bg-popover sticky bottom-0 -mx-6 mt-auto flex flex-col gap-2 border-t px-6 py-4">
+      <div className="bg-popover sticky bottom-0 -mx-6 mt-auto flex flex-col gap-2 px-6 py-4">
         {saveError && <FieldError>{saveError}</FieldError>}
         <div className="flex justify-end gap-2">
+          {image.deletedAt ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => send({ intent: "restore" })}
+            >
+              <RotateCcwIcon /> Restore
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                send({ intent: "trash" });
+                leaveWithoutAsking();
+                onClose();
+              }}
+            >
+              <Trash2Icon /> Delete
+            </Button>
+          )}
+          <div className="grow" />
           {/* Closes the panel. With unsaved changes that is a navigation the
               guard holds back to ask about, like any other way out. */}
           <Button type="button" variant="ghost" onClick={onClose}>

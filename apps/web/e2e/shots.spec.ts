@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { createBoard, detailsPanel, openDetails, uploadFile, uploadImages, video } from "./helpers";
+import {
+  createBoard,
+  detailsPanel,
+  openDetails,
+  saveDetails,
+  uploadFile,
+  uploadImages,
+  video,
+} from "./helpers";
 
 const SHOTS = "screenshots";
 
@@ -36,14 +44,14 @@ test("capture every view", async ({ page, request }) => {
   const panel = detailsPanel(page);
   await panel.waitFor();
   await panel.getByPlaceholder("Untitled").fill("Stairwell, Barbican");
-  await panel.getByPlaceholder("Untitled").blur();
   await panel.getByPlaceholder("https://…").fill("https://example.com/barbican");
-  await panel.getByPlaceholder("https://…").blur();
+  await saveDetails(page);
 
   await test.step.skip("Add a tag", async () => {
     await panel.getByPlaceholder("Add a tag…").fill("editorial");
     await panel.getByPlaceholder("Add a tag…").press("Enter");
     await panel.getByRole("checkbox").first().click();
+    await saveDetails(page);
     await page.waitForLoadState("networkidle");
     // The sheet slides and the scrim fades — the same settle the full-size shot
     // needs, or this catches a half-drawn panel.

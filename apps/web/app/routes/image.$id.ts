@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { requireOwnerSession } from "~/auth/session.server";
 import { db, schema } from "~/db/index.server";
 import { normalizeTag, pruneOrphanTags, resolveTagId } from "~/lib/library.server";
@@ -6,8 +6,8 @@ import { storage, storageKeys } from "~/lib/storage.server";
 import type { Route } from "./+types/image.$id";
 
 /**
- * Every edit to a single Image. One endpoint with an intent rather than six
- * routes, because they all revalidate the same views and share the same guard.
+ * Every edit to a single Image. One endpoint with an intent rather than a route
+ * each, because they all revalidate the same views and share the same guard.
  */
 export async function action({ request, params }: Route.ActionArgs) {
   await requireOwnerSession(request);
@@ -52,43 +52,80 @@ export async function action({ request, params }: Route.ActionArgs) {
       return { ok: true };
     }
 
-    case "remove-tag": {
-      const name = normalizeTag(String(form.get("tag") ?? ""));
-      const [tag] = await db.select().from(schema.tags).where(eq(schema.tags.name, name));
-      if (tag) {
-        await db
-          .delete(schema.imageTags)
-          .where(and(eq(schema.imageTags.imageId, imageId), eq(schema.imageTags.tagId, tag.id)));
-        await pruneOrphanTags();
-      }
-      return { ok: true };
-    }
-
-    // The Owner's own name, kept apart from the captured page title so a rename
-    // never rewrites provenance. Blank clears it and the page title stands in
-    // again.
-    case "set-title": {
+    // The details panel's "Save changes": every field it edits, as it should
+    // now stand, applied in one go so a save never lands half-way.
+    //
+    // The title is the Owner's own name, kept apart from the captured page
+    // title so a rename never rewrites provenance; blank clears it and the page
+    // title stands in again. The source URL is editable because a captured one
+    // can be wrong and an upload has none; blank drops it back to "no source".
+    case "save": {
       const title = String(form.get("title") ?? "")
         .trim()
         .slice(0, 200);
-      await db
-        .update(schema.images)
-        .set({ title: title || null })
-        .where(eq(schema.images.id, imageId));
-      return { ok: true };
-    }
-
-    // Editable because a captured URL can be wrong and an uploaded Image has
-    // none at all. Blank clears it, which drops the Image back to "no source".
-    case "set-source-page-url": {
-      const raw = String(form.get("sourcePageUrl") ?? "").trim();
-      if (raw && !isHttpUrl(raw)) {
+      const sourcePageUrl = String(form.get("sourcePageUrl") ?? "").trim();
+      if (sourcePageUrl && !isHttpUrl(sourcePageUrl)) {
         return { ok: false, error: "Enter an http or https URL." };
       }
-      await db
-        .update(schema.images)
-        .set({ sourcePageUrl: raw || null })
-        .where(eq(schema.images.id, imageId));
+      const note = String(form.get("note") ?? "");
+      const boardIds = new Set(form.getAll("boardId").map(String));
+      const tagNames = new Set(form.getAll("tag").map(String).map(normalizeTag).filter(Boolean));
+
+      // Created up front, outside the transaction: better-sqlite3 runs one
+      // synchronously, and these are async.
+      const tagIds = new Set(await Promise.all([...tagNames].map(resolveTagId)));
+
+      db.transaction((tx) => {
+        tx.update(schema.images)
+          .set({ title: title || null, sourcePageUrl: sourcePageUrl || null, note })
+          .where(eq(schema.images.id, imageId))
+          .run();
+
+        // Diffed rather than replaced, so a Board the Image was already on
+        // keeps its `addedAt`, which is the order the Board shows it in.
+        const onBoards = tx
+          .select({ boardId: schema.boardImages.boardId })
+          .from(schema.boardImages)
+          .where(eq(schema.boardImages.imageId, imageId))
+          .all()
+          .map((row) => row.boardId);
+        const leaving = onBoards.filter((id) => !boardIds.has(id));
+        const joining = [...boardIds].filter((id) => !onBoards.includes(id));
+        if (leaving.length > 0) {
+          tx.delete(schema.boardImages)
+            .where(
+              and(
+                eq(schema.boardImages.imageId, imageId),
+                inArray(schema.boardImages.boardId, leaving),
+              ),
+            )
+            .run();
+        }
+        if (joining.length > 0) {
+          const addedAt = Date.now();
+          tx.insert(schema.boardImages)
+            .values(joining.map((boardId) => ({ boardId, imageId, addedAt })))
+            .onConflictDoNothing()
+            .run();
+        }
+
+        tx.delete(schema.imageTags)
+          .where(
+            and(
+              eq(schema.imageTags.imageId, imageId),
+              notInArray(schema.imageTags.tagId, [...tagIds]),
+            ),
+          )
+          .run();
+        if (tagIds.size > 0) {
+          tx.insert(schema.imageTags)
+            .values([...tagIds].map((tagId) => ({ imageId, tagId })))
+            .onConflictDoNothing()
+            .run();
+        }
+      });
+
+      await pruneOrphanTags();
       return { ok: true };
     }
 

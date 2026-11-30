@@ -8,6 +8,7 @@ import {
   openViewer,
   png,
   resetLibrary,
+  saveDetails,
   uploadImages,
   visibleImageIds,
 } from "./helpers";
@@ -61,6 +62,7 @@ test.describe("Stream and upload", () => {
     // File an image so the same preference can be checked in a Board view.
     await openDetails(page);
     await page.getByRole("dialog").getByRole("checkbox").first().click();
+    await saveDetails(page);
     await page.keyboard.press("Escape");
 
     await layoutButton.click();
@@ -184,19 +186,61 @@ test.describe("Detail panel", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 
-  test("follows the viewer when it steps to another image", async ({ page, request }) => {
+  test("holds the viewer on the image it is editing", async ({ page, request }) => {
     await uploadImages(request, 2);
     await page.goto("/");
     const ids = await visibleImageIds(page);
     await openDetails(page);
 
-    await expect(page).toHaveURL(new RegExp(`image=${ids[0]}`));
     await page.keyboard.press("ArrowRight");
 
-    // Both params move together — a panel left on the image you stepped away
-    // from would be editing something off screen.
-    await expect(page).toHaveURL(new RegExp(`view=${ids[1]}`));
-    await expect(page).toHaveURL(new RegExp(`image=${ids[1]}`));
+    await expect(page).toHaveURL(new RegExp(`view=${ids[0]}`));
+    await expect(page).toHaveURL(new RegExp(`image=${ids[0]}`));
+    await expect(page.getByRole("button", { name: "Next image" })).toBeHidden();
+  });
+
+  test("asks before closing with unsaved changes, and can discard them", async ({
+    page,
+    request,
+  }) => {
+    await uploadImages(request, 1);
+    await page.goto("/");
+    await openDetails(page);
+
+    const panel = detailsPanel(page);
+    const name = panel.getByPlaceholder("Untitled");
+    await name.fill("Not kept");
+
+    // Closing the viewer is held back to ask, and keeping on editing keeps
+    // the draft.
+    await page.keyboard.press("Escape");
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "Keep editing" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(name).toHaveValue("Not kept");
+
+    // Cancel asks too, and discarding from the prompt closes the panel with
+    // nothing written.
+    await panel.getByRole("button", { name: "Cancel" }).click();
+    await confirm.getByRole("button", { name: "Discard" }).click();
+    await expect(page).not.toHaveURL(/image=/);
+    await page.getByRole("link", { name: "Details" }).click();
+    await expect(detailsPanel(page).getByPlaceholder("Untitled")).toHaveValue("");
+  });
+
+  test("Cancel closes the panel straight away when nothing has changed", async ({
+    page,
+    request,
+  }) => {
+    await uploadImages(request, 1);
+    await page.goto("/");
+    await openDetails(page);
+
+    await detailsPanel(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("alertdialog")).toBeHidden();
+    await expect(page).not.toHaveURL(/image=/);
+    await expect(page).toHaveURL(/view=/);
   });
 
   test("naming an image shows the name everywhere it is rendered", async ({ page, request }) => {
@@ -208,11 +252,7 @@ test.describe("Detail panel", () => {
     // An uploaded Image has no source page title to fall back to.
     await expect(panel.getByPlaceholder("Untitled")).toHaveValue("");
     await panel.getByPlaceholder("Untitled").fill("Brutalist stairwell");
-    await panel.getByPlaceholder("Untitled").blur();
-
-    // The panel's own heading is the save landing. Waiting on it before moving
-    // on matters: the edit saves on blur, so pressing Escape first races the
-    // submission against the navigation that closes the viewer.
+    await saveDetails(page);
     await expect(detailsPanel(page).getByRole("heading")).toHaveText("Brutalist stairwell");
 
     await page.keyboard.press("Escape");
@@ -244,11 +284,11 @@ test.describe("Detail panel", () => {
     const panel = page.getByRole("dialog");
     const name = panel.getByPlaceholder("Concrete Monthly");
     await name.fill("My own name");
-    await name.blur();
+    await saveDetails(page);
     await expect(panel.getByText("Falling back to the source page title.")).toBeHidden();
 
     await name.fill("");
-    await name.blur();
+    await saveDetails(page);
     // The captured title stands in again, and was never overwritten.
     await expect(panel.getByText("Falling back to the source page title.")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -271,11 +311,13 @@ test.describe("Detail panel", () => {
     await url.fill("example.invalid/not-a-url");
     await url.blur();
     await expect(panel.getByText("Enter an http or https URL.")).toBeVisible();
-    // The invalid value was not stored: no link to open appeared.
+    // Saving is refused too: no link to open appeared.
+    await panel.getByRole("button", { name: "Save changes" }).click();
+    await expect(panel.getByText("Enter an http or https URL.")).toBeVisible();
     await expect(panel.getByRole("link", { name: "Open source page" })).toBeHidden();
 
     await url.fill("https://example.invalid/found-here");
-    await url.blur();
+    await saveDetails(page);
     await expect(panel.getByText("Uploaded — no source page")).toBeHidden();
     await expect(panel.getByRole("link", { name: "Open source page" })).toHaveAttribute(
       "href",
@@ -291,6 +333,7 @@ test.describe("Detail panel", () => {
     const panel = page.getByRole("dialog");
     await panel.getByPlaceholder("Add a tag…").fill("Editorial Layout");
     await panel.getByPlaceholder("Add a tag…").press("Enter");
+    await saveDetails(page);
 
     // Normalized to lowercase and hyphenated on the way in.
     await expect(panel.getByText("editorial-layout ×")).toBeVisible();
@@ -310,8 +353,7 @@ test.describe("Detail panel", () => {
     const panel = page.getByRole("dialog");
     const darkUi = panel.getByRole("checkbox").first();
     await darkUi.click();
-    // Same reason as the rename above: wait for the toggle to come back saved
-    // rather than racing it against the navigation Escape starts.
+    await saveDetails(page);
     await expect(darkUi).toBeChecked();
     await page.keyboard.press("Escape");
 
@@ -545,6 +587,7 @@ test.describe("Boards", () => {
     await page.goto("/");
     await openDetails(page);
     await page.getByRole("dialog").getByRole("checkbox").first().click();
+    await saveDetails(page);
     await page.keyboard.press("Escape");
 
     await page.goto(`/boards/${boardId}`);

@@ -28,7 +28,7 @@ pnpm build
 - **Migrations:** change the Drizzle schema and run `pnpm db:generate`. Never hand-write or edit files in `apps/web/drizzle/`. Migrations run automatically on startup.
 - **Unit tests** are colocated with the module they cover (`foo.ts` → `foo.test.ts`, same folder) and run on Vitest. Use `*.browser.test.tsx` for component tests that need real layout; those run in headless Chromium. Playwright is only for `e2e/`.
 - **Server-only code** uses the `*.server.ts` suffix. Config comes only from env vars with working defaults (see `apps/web/app/lib/config.server.ts`). Never add a required config file.
-- **`@repo/ui`** has no build step and resolves through its `exports` map, not tsconfig paths. After `shadcn add`, change `import { cn } from "cn"` to `@repo/ui/lib/utils`, drop the `cn` dependency the CLI adds, and remove `"use client"` (see `packages/ui/README.md`).
+- **`@repo/ui`** has no build step and resolves through its `exports` map, not tsconfig paths. After `shadcn add`, keep its `import { cn } from "cn"` (shadcn's `cn` package; there is no local `lib/utils`) and remove `"use client"` (see `packages/ui/README.md`).
 - **Tags are hidden** behind `TAGS_ENABLED` in `apps/web/app/lib/features.ts`. Keep tag code working, but don't surface it in the UI.
 - **Trying the UI yourself:** run `pnpm dev:sandbox` (the `sandbox` entry in `.claude/launch.json`, port 5174) and sign in as `sandbox@substratum.test` / `sandbox-password`. It's a wiped and reseeded instance with boards, images and videos, kept apart from `apps/web/data`.
 - **e2e auth** goes through the real `/setup` endpoint (`e2e/auth.setup.ts`). Don't add dev-only login routes or auth bypasses.

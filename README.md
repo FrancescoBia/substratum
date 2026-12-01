@@ -84,6 +84,23 @@ Image bytes are still served by the app rather than from the bucket directly.
 bucket URLs would route around it — so a bucket is storage here, not a CDN.
 Operators wanting CDN offload put a proxy in front.
 
+The app records in its database where your library lives, and writes a small
+marker object (`_substratum/library.json`) into the bucket naming the library
+that owns it. At startup it refuses to run against anywhere else: a bucket set
+on a library that's still on disk, a bucket removed from one that isn't, or a
+different bucket or prefix. Changing the variables never moves the library;
+only `migrate:storage` does. It also checks at startup that the access key can
+list, write and delete. A bucket that's merely unreachable at that moment (a
+network error, a provider outage) doesn't stop the app starting.
+
+Two settings at the provider are worth the minute they take:
+
+- **Scope the access key to this one bucket**, or to its prefix. R2, B2 and AWS
+  all support that, and it means one instance's key can't write into another's
+  bucket.
+- **Turn on bucket versioning**, so an image overwritten or deleted by mistake
+  can be recovered.
+
 > [!IMPORTANT]
 > **A bucket splits your backups in two.** The `data` volume then holds only the
 > database, so snapshotting it no longer captures your images — the bucket is a
@@ -112,10 +129,10 @@ whatever `.env` says.
 
 #### Check the bucket first
 
-Before moving anything, check the credentials actually work. The app only
-checks at startup that the variables are present; a wrong key, region or bucket
-name shows up at the first upload. This round-trips a few test objects with the
-app's own client and cleans up after itself:
+Before moving anything, check the credentials actually work. The app would
+refuse to start on a wrong key, region or bucket name, but this tells you
+without touching the running app, and says which check failed. It round-trips a
+few test objects with the app's own client and cleans up after itself:
 
 ```bash
 docker compose exec -e S3_BUCKET=… -e S3_ENDPOINT=… -e S3_ACCESS_KEY_ID=… -e S3_SECRET_ACCESS_KEY=… -e S3_REGION=… app node ./scripts/check-bucket.mjs
@@ -126,71 +143,64 @@ Outside Docker, `pnpm check:bucket` with the variables set (or in
 
 ### Moving an existing library into a bucket
 
-Setting the variables doesn't move anything by itself — the app simply starts
-looking in the bucket, so every image saved before the switch shows as broken
-while sitting untouched on disk. Copy them across first, in two passes, so
-nothing saved during the copy is left behind either.
+Setting the variables doesn't move anything by itself, and the app won't start
+with a bucket configured while your library is on disk. `migrate:storage` moves
+it, while the app keeps running:
+
+1. It copies every image into the bucket. This is the long part, and the app
+   keeps serving and saving as usual.
+2. It asks to switch, then records the library as in the bucket and writes the
+   bucket's marker. From that moment the running app still shows every image
+   but refuses uploads and deletions, so nothing new lands on disk.
+3. It copies whatever was saved during step 1.
+
+Then you restart the app with the bucket settings. Uploads pause between the
+switch and the restart; nothing is ever down.
 
 In the commands below, `app` is the service name from the quickstart's compose
 file — use yours if it differs. `S3_REGION` is optional for most providers but
 not for R2, which needs `auto`.
 
-**1. Copy while the app keeps running.** This is the long pass, and nothing is
-down while it runs. Pass the bucket settings to this one command only, so the
-app keeps serving from disk:
+**1. Run the migration.** Pass the bucket settings to this one command only, so
+the app keeps serving from disk while it runs:
 
 ```bash
 docker compose exec -e S3_BUCKET=… -e S3_ENDPOINT=… -e S3_ACCESS_KEY_ID=… -e S3_SECRET_ACCESS_KEY=… -e S3_REGION=… app node ./scripts/migrate-storage.mjs
 ```
 
-**2. Stop the app and copy again.** Only what is missing from the bucket is
-copied, so this pass takes about as long as whatever was saved during the
-first. `run` starts a one-off container on the same volume while the app is
-stopped:
+Answer no at the switch prompt to copy without switching: run it again later,
+and only what's missing is copied before it asks again.
 
-```bash
-docker compose stop app
-docker compose run --rm -e S3_BUCKET=… -e S3_ENDPOINT=… -e S3_ACCESS_KEY_ID=… -e S3_SECRET_ACCESS_KEY=… -e S3_REGION=… app node ./scripts/migrate-storage.mjs
-```
-
-On a small library you can skip step 1: a single pass with the app stopped
-copies everything, and the downtime is just however long that takes.
-
-**3. Switch over.** The `-e` flags above only reached the copy, never the app.
-Now give the app the same values, wherever it reads them — see "Where the
-values go" — and start it:
+**2. Switch the app over.** The `-e` flags above only reached the migration,
+never the app. Now give the app the same values, wherever it reads them — see
+"Where the values go" — and restart it:
 
 ```bash
 docker compose up -d
 ```
 
-**4. Check it really switched.** "An old image still loads" proves nothing yet:
-your images are still on disk, so the site looks the same whether or not the
-switch happened. These do prove it:
-
-```bash
-docker compose exec app printenv S3_BUCKET
-```
-
-should print your bucket. If it prints nothing, the value never reached the
-app — check the compose file names the variable. Then upload an image and count
-the image folders on disk before and after:
-
-```bash
-docker compose exec app sh -c 'ls /data/images | wc -l'
-```
-
-The count should not change, and the bucket should gain a folder holding
-`original`, `thumb.webp` and `medium.webp`.
+It starts only if the bucket is the one the library was recorded in. If the
+bucket can't be reached at that moment it starts anyway, logging
+`[storage] Couldn't reach the bucket to check it`, so look at the log after
+restarting: without that line, a running app is proof the switch happened.
 
 Outside Docker it's the same: `pnpm migrate:storage` with the variables set for
-that command, stop the app, run it again, then set them for the app too.
+that command, then set them for the app too and restart it.
 
 It copies rather than moves: the source is left exactly as it was, so the images
 on disk stay as your fallback. An interrupted copy is finished by running it
 again. Anything already at the target is skipped rather than compared — safe
-because stored images never change once saved — and anything you purge between
-the two passes stays in the bucket until you clear it by hand.
+because stored images never change once saved. An image you delete permanently
+while the first copy runs may already have been copied, and its files then stay
+in the target until you clear them by hand. If one is deleted just as the switch
+happens, the last copy can report it as missing; running the command again
+finishes the job.
+
+The first time this version starts, it works out where an existing library is
+and records it: on disk if no bucket is configured, or in the bucket if your
+images are there. If some images are in the bucket and others only on disk
+(the variables were switched without migrating), it refuses to start until you
+run `migrate:storage`, which copies the rest across and switches.
 
 #### Clearing the old copies
 
@@ -213,11 +223,51 @@ docker compose exec app rm -rf /data/images
 
 `--to-disk` goes the other way, pulling everything out of the bucket and back
 into the data volume, which is what makes the switch reversible once the bucket
-holds images the disk has never seen. The same two passes apply:
+holds images the disk has never seen. It works the same way: run it with the
+bucket settings while the app keeps running, then remove them from the app and
+restart it.
 
 ```bash
 pnpm migrate:storage --to-disk
 ```
+
+#### Moving the files some other way
+
+If you copied the images with another tool (`rclone`, or your provider's own
+transfer), `--record-only` records the library as in its new place without
+copying anything, so the app starts there. It's also how you claim a bucket
+whose marker belongs to another library, such as one you restored into a fresh
+instance. Add `--to-disk` when the files are now on disk.
+
+```bash
+pnpm migrate:storage --record-only
+```
+
+#### Moving to another bucket
+
+`migrate:storage` only moves between disk and a bucket. To move to another
+bucket, even on the same provider (one R2 bucket to another, say), copy it
+yourself:
+
+1. Stop the app, so nothing is uploaded mid-copy.
+2. Copy everything under the prefix into the new bucket, `_substratum/`
+   included, for example with `rclone sync old:bucket new:bucket`.
+3. Point `S3_BUCKET` (and `S3_ENDPOINT`, the keys and `S3_PREFIX`, if they
+   change) at the new bucket and start the app.
+
+The marker comes across with the images, so the app recognises its library and
+starts. The startup check reads only the marker, not every file, so an image
+that didn't copy shows as broken. If you copied the images but not
+`_substratum/`, the app refuses to start. Run `migrate:storage --record-only`
+against the new bucket to write the marker.
+
+The old bucket still holds a marker naming this library. Once the app is
+running from the new one, delete the old bucket, or at least its
+`_substratum/library.json`. Otherwise pointing the variables back at it by
+mistake would start the app on a stale copy.
+
+If you only change the variables without copying, the app refuses to start on
+the new bucket, since it has no marker, and writes nothing there.
 
 ### Troubleshooting a bucket
 
@@ -235,8 +285,15 @@ to see these. What each error usually means:
   needs the scheme: `https://…`, not just the host.
 - **The app refuses to start** naming a missing variable — one of the first
   four isn't set. Setting the bucket alone is not enough.
-- **Images show as broken after switching** — they were saved after the last
-  copy. Run the migration again; it copies only what's missing.
+- **"Your library is on local disk, but a bucket is configured"** — the
+  variables went in before the images moved. Run `migrate:storage`, or remove
+  the variables.
+- **"Your library is in a bucket, but no bucket is configured"** — the
+  variables went missing from the app's settings. Put them back.
+- **"This isn't the bucket your library is in"** or **"belongs to another
+  Substratum library"** — `S3_BUCKET` or `S3_PREFIX` points somewhere other
+  than where the library was recorded. Check both. If you're moving to a new
+  bucket, see [Moving to another bucket](#moving-to-another-bucket).
 
 ### Behind a reverse proxy
 
@@ -306,6 +363,14 @@ The whole instance is one volume, unless you've moved images to a bucket — see
 the caveat above, which makes that two things to back up rather than one. Either
 snapshot the volume, or copy the database out with SQLite's backup command and
 archive the images directory alongside it.
+
+With a bucket, **back up the database first, then the bucket.** The two copies
+are never taken at the same instant, and the app always stores an image's bytes
+before it records the image in the database. In that order, every image in the
+database backup is guaranteed to be in the bucket backup, and the worst case is
+a few stray files in the bucket backup that nothing points at, which do no harm.
+The other way round, an image saved between the two copies ends up in the
+database backup without its bytes, and shows as broken after a restore.
 
 **Export all** in the sidebar downloads a zip of your original images plus a
 `manifest.json` describing where each came from and how you'd organized it —

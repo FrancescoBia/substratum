@@ -25,11 +25,10 @@ services:
       # the app stops at startup naming what's missing, rather than quietly
       # splitting your library across two backends.
       #
-      # Copy your existing images across *before* turning these on, or every
-      # image saved until now shows as broken. It takes two passes, one with
-      # the app running and one with it stopped, so nothing saved during the
-      # copy is missed: "Moving an existing library into a bucket" in the
-      # README has the commands.
+      # The app records where your library lives and refuses to start against
+      # anywhere else, so an existing library has to be moved before these
+      # take effect: "Moving an existing library into a bucket" in the README
+      # has the command, which runs while the app keeps serving.
       #
       # Note that a bucket makes the data volume no longer a complete backup —
       # the bucket becomes a second thing to back up. See the README.

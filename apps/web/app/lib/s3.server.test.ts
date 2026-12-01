@@ -12,10 +12,14 @@ import {
   getObject,
   headObject,
   listObjectKeys,
+  LIBRARY_MARKER_KEY,
   openObject,
+  probeAccess,
   putObject,
   putObjectFromFile,
+  readLibraryMarker,
   S3Error,
+  writeLibraryMarker,
   type S3Config,
 } from "./s3.server";
 
@@ -317,9 +321,10 @@ describe("storage scripts", () => {
    * modules with plain Node inside the container, where a workspace package is
    * TypeScript under node_modules and Node refuses to strip its types. A script
    * then dies before it starts — and only there, because in a checkout the same
-   * import resolves outside node_modules and works. So: builtins and relative
-   * files only.
+   * import resolves outside node_modules and works. So: builtins, relative
+   * files, and plain-JavaScript packages named here.
    */
+  const javascriptPackages = new Set(["better-sqlite3"]);
   for (const name of ["migrate-storage.mjs", "check-bucket.mjs"]) {
     test(`${name} imports nothing plain Node cannot load in the container`, async () => {
       const script = fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url));
@@ -338,6 +343,7 @@ describe("storage scripts", () => {
           /^import\s+(?!type\s)[^;]*?from\s+"([^"]+)"/gm,
         )) {
           if (specifier.startsWith("node:")) continue;
+          if (javascriptPackages.has(specifier)) continue;
           if (specifier.startsWith(".")) pending.push(resolve(dirname(file), specifier));
           else offending.push(`${relative(process.cwd(), file)} imports ${specifier}`);
         }
@@ -701,5 +707,89 @@ describe("key prefix", () => {
     expect(await listObjectKeys(config, "id/")).toStrictEqual(["id/thumb.webp", "id/medium.webp"]);
     expect(received[1].query).toMatch(/prefix=instance-a%2Fid%2F/);
     assertAllVerified(received, 2);
+  });
+});
+
+describe("library marker", () => {
+  test("round-trips the instance ID under the key prefix", async () => {
+    let stored: Buffer | null = null;
+    const { config, received } = await bucket(
+      (request) => {
+        if (request.method === "PUT") {
+          stored = request.body;
+          return { status: 200 };
+        }
+        return { body: stored ?? "" };
+      },
+      { prefix: "instance-a/" },
+    );
+
+    await writeLibraryMarker(config, "instance-1");
+    expect(await readLibraryMarker(config)).toBe("instance-1");
+    expect(received[0].path).toBe(`/library/instance-a/${LIBRARY_MARKER_KEY}`);
+    assertAllVerified(received, 2);
+  });
+
+  test("a bucket without one reads as unclaimed", async () => {
+    const { config } = await bucket(() => ({
+      status: 404,
+      body: "<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>",
+    }));
+
+    expect(await readLibraryMarker(config)).toBe(null);
+  });
+
+  test("a missing bucket is an error, not an unclaimed bucket", async () => {
+    const { config } = await bucket(() => ({
+      status: 404,
+      body: "<Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist.</Message></Error>",
+    }));
+
+    const error = await readLibraryMarker(config).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    assert(error instanceof S3Error);
+    expect(error.code).toBe("NoSuchBucket");
+  });
+
+  test("anything else at the marker's key is refused", async () => {
+    const { config } = await bucket(() => ({ body: "not json" }));
+
+    const error = await readLibraryMarker(config).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    assert(error instanceof S3Error);
+    expect(error.code).toBe("InvalidMarker");
+  });
+});
+
+describe("access probe", () => {
+  test("lists, writes and deletes, all under the reserved prefix", async () => {
+    const { config, received } = await bucket((request) =>
+      request.method === "GET" ? { body: listing([]) } : { body: "<DeleteResult/>" },
+    );
+
+    await probeAccess(config);
+
+    expect(received.map((request) => request.method)).toStrictEqual(["GET", "PUT", "POST"]);
+    expect(received[0].query).toMatch(/prefix=_substratum%2F/);
+    expect(received[1].path).toMatch(/^\/library\/_substratum\/probe-/);
+    expect(received[2].body.toString("utf8")).toContain(received[1].path.slice("/library/".length));
+    assertAllVerified(received, 3);
+  });
+
+  test("a key without write permission fails it", async () => {
+    const { config } = await bucket((request) =>
+      request.method === "GET"
+        ? { body: listing([]) }
+        : {
+            status: 403,
+            body: "<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>",
+          },
+    );
+
+    await expect(probeAccess(config)).rejects.toMatchObject({ status: 403, code: "AccessDenied" });
   });
 });

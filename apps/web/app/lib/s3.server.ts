@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createReadStream, openAsBlob } from "node:fs";
 
 /**
@@ -253,6 +253,66 @@ export async function deleteObjects(config: S3Config, keys: string[]): Promise<v
       );
     }
   }
+}
+
+/**
+ * Keys the app keeps for itself, beside the Images. An Image's keys always
+ * start with its UUID, so nothing under here can collide with one, and the
+ * migration script skips the lot.
+ */
+export const RESERVED_PREFIX = "_substratum/";
+
+/**
+ * Says which library owns the bucket (or the prefix within it): the instance ID
+ * recorded in that library's database. Identity goes through this rather than
+ * the endpoint or bucket name, so rotating keys or changing the endpoint's
+ * address never trips the startup check, pointing at another bucket does, and a
+ * bucket copied whole, marker included, is recognised as the same library.
+ */
+export const LIBRARY_MARKER_KEY = `${RESERVED_PREFIX}library.json`;
+
+/** The instance ID in the bucket's marker, or null when the bucket has none. */
+export async function readLibraryMarker(config: S3Config): Promise<string | null> {
+  let body: Buffer;
+  try {
+    body = await getObject(config, LIBRARY_MARKER_KEY);
+  } catch (error) {
+    // A missing bucket is also a 404, and must not read as an unclaimed one.
+    if (error instanceof S3Error && error.status === 404 && error.code !== "NoSuchBucket") {
+      return null;
+    }
+    throw error;
+  }
+
+  let instanceId: unknown = null;
+  try {
+    ({ instanceId } = JSON.parse(body.toString("utf8")) as { instanceId?: unknown });
+  } catch {
+    instanceId = null;
+  }
+  if (typeof instanceId === "string" && instanceId) return instanceId;
+  throw new S3Error(502, "InvalidMarker", `${LIBRARY_MARKER_KEY} isn't a Substratum marker.`);
+}
+
+export async function writeLibraryMarker(config: S3Config, instanceId: string): Promise<void> {
+  const body = Buffer.from(`${JSON.stringify({ instanceId }, null, 2)}\n`, "utf8");
+  await send(config, {
+    method: "PUT",
+    key: LIBRARY_MARKER_KEY,
+    body,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+/**
+ * Lists, writes and deletes a tiny object: the three things the app needs the
+ * key to be allowed, checked before anything depends on them.
+ */
+export async function probeAccess(config: S3Config): Promise<void> {
+  await listObjectKeys(config, RESERVED_PREFIX);
+  const key = `${RESERVED_PREFIX}probe-${randomUUID()}`;
+  await putObject(config, key, Buffer.from("ok"));
+  await deleteObjects(config, [key]);
 }
 
 /**

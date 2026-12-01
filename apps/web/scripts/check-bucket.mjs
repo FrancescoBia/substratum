@@ -5,11 +5,10 @@
  *   pnpm check:bucket
  *   docker compose exec -e S3_BUCKET=… … app node ./scripts/check-bucket.mjs
  *
- * Startup only checks that the variables are present and well-formed. Whether
- * the credentials work, the region is right and the bucket exists only shows up
- * at the first upload — or, worse, the first image someone views. This finds
- * out in a few seconds, with the app's own client, so a pass here means the app
- * will get the same answers.
+ * The app refuses to start on a bucket that turns it away, but only says the
+ * first thing that failed, and only once the app is already being restarted.
+ * This finds out ahead of time, check by check, with the app's own client, so a
+ * pass here means the app will get the same answers.
  *
  * Everything it writes goes under __substratum_selftest__/<random>/ and is
  * deleted at the end, so it is safe against a bucket already holding a library.

@@ -15,6 +15,19 @@ export const owner = sqliteTable("owner", {
     .default("flat"),
 });
 
+/**
+ * Where the library's bytes live, as a single row. Only the migration command
+ * changes it: environment variables that disagree stop the app from starting
+ * rather than pointing it somewhere new. `instance_id` is what the bucket's
+ * marker object holds — see `LIBRARY_MARKER_KEY`.
+ */
+export const storageLocation = sqliteTable("storage_location", {
+  id: integer("id").primaryKey(),
+  backend: text("backend", { enum: ["disk", "bucket"] }).notNull(),
+  instanceId: text("instance_id").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 /** Server-side sessions. The cookie carries only the session id. */
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
@@ -42,6 +55,13 @@ export const images = sqliteTable(
       .notNull()
       .default("image"),
     storageKey: text("storage_key").notNull(),
+    /**
+     * Where the bytes were first stored. An audit trail, never read to serve
+     * them: the whole library lives in one place, `storage_location`. Null on
+     * rows from before that was recorded, until startup fills them in, and left
+     * null where startup couldn't tell.
+     */
+    backend: text("backend", { enum: ["disk", "bucket"] }),
     /** For a video, as displayed — already turned for any rotation it carries. */
     width: integer("width").notNull(),
     height: integer("height").notNull(),

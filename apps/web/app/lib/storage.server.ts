@@ -1,18 +1,35 @@
-import { createReadStream, mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createReadStream, existsSync, mkdirSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
+import { count } from "drizzle-orm";
+import { db, schema } from "~/db/index.server";
 import { formatRange, resolveRange, type ByteRange, type ResolvedRange } from "./byte-range";
 import { imagesDir, s3Config } from "./config.server";
+import {
+  decideStartup,
+  fillImageBackends,
+  messages,
+  readRecordedLocation,
+  recordLocation,
+  type Backend,
+  classifyBucketError,
+  type BucketAnswer,
+  type StartupFacts,
+} from "./library-location.server";
 import {
   deleteObjects,
   getObject,
   headObject,
   listObjectKeys,
   openObject,
+  probeAccess,
   putObject,
   putObjectFromFile,
+  readLibraryMarker,
   S3Error,
+  writeLibraryMarker,
   type S3Config,
 } from "./s3.server";
 
@@ -217,7 +234,160 @@ class S3Storage implements Storage {
   }
 }
 
-export const storage: Storage = s3Config ? new S3Storage(s3Config) : new LocalStorage();
+/** Where this process stores bytes, going by its environment variables alone. */
+export const storageBackend: Backend = s3Config ? "bucket" : "disk";
+
+/**
+ * Raised instead of writing once the recorded location no longer matches this
+ * process's configuration: the migration command has switched the library while
+ * the app kept running. Reads carry on, so every Image still shows; uploads and
+ * deletions wait for the restart with the new settings.
+ */
+export class StorageMoving extends Error {
+  constructor() {
+    super(
+      "Your library is being moved to another storage location. Uploads and deletions are " +
+        "paused until the app restarts with the new settings.",
+    );
+    this.name = "StorageMoving";
+  }
+}
+
+/** True from the migration's switch until the app restarts with the new settings. */
+export function isStorageMoving(): boolean {
+  const recorded = readRecordedLocation(db.$client);
+  return recorded !== null && recorded.backend !== storageBackend;
+}
+
+function assertWritable(): void {
+  if (isStorageMoving()) throw new StorageMoving();
+}
+
+/** Every write goes through here, so this is the one place the guard needs to be. */
+class GuardedStorage implements Storage {
+  private readonly inner: Storage;
+
+  constructor(inner: Storage) {
+    this.inner = inner;
+  }
+
+  /**
+   * Checked again once the bytes have landed. A write that started before the
+   * migration recorded the switch may finish after it, and after the final
+   * copy pass has looked; failing it here keeps its Image out of the database.
+   * One that passes the second check landed before the switch was recorded,
+   * so the final pass, which runs after that, is sure to copy it.
+   */
+  async put(key: string, data: Buffer): Promise<void> {
+    assertWritable();
+    await this.inner.put(key, data);
+    assertWritable();
+  }
+
+  async putFile(key: string, path: string): Promise<void> {
+    assertWritable();
+    await this.inner.putFile(key, path);
+    assertWritable();
+  }
+
+  get(key: string): Promise<Buffer> {
+    return this.inner.get(key);
+  }
+
+  open(key: string, range?: ByteRange): Promise<OpenedObject> {
+    return this.inner.open(key, range);
+  }
+
+  async deletePrefix(prefix: string): Promise<void> {
+    assertWritable();
+    return this.inner.deletePrefix(prefix);
+  }
+}
+
+/**
+ * Shorter than a request's own timeout: these run before the app serves
+ * anything, and a bucket that can't answer inside this doesn't stop it starting.
+ */
+const STARTUP_TIMEOUT_MS = 10_000;
+
+/**
+ * Compares where the library is recorded to be with where this process is
+ * configured to look, and throws rather than let the app start against the
+ * wrong place. See `decideStartup` for the rules.
+ */
+async function checkLocation(): Promise<void> {
+  const sqlite = db.$client;
+  const config = s3Config && { ...s3Config, timeoutMs: STARTUP_TIMEOUT_MS };
+  const recorded = readRecordedLocation(sqlite);
+  const [{ images }] = await db.select({ images: count() }).from(schema.images);
+
+  const facts: StartupFacts = { configured: storageBackend, recorded, libraryEmpty: images === 0 };
+  if (config) facts.marker = await askBucket(() => readLibraryMarker(config));
+
+  if (!recorded && config && images > 0 && facts.marker?.ok && facts.marker.value === null) {
+    facts.originals = await askBucket(() => locateOriginals(config));
+  }
+
+  const decision = decideStartup(facts);
+  if (decision.action === "refuse") throw new Error(`[storage] ${decision.message}`);
+  if (decision.warning) console.warn(`[storage] ${decision.warning}`);
+  if (decision.action === "start" && decision.warning) return;
+
+  if (decision.action === "adopt") {
+    const instanceId = randomUUID();
+    if (config) {
+      const written = await askBucket(() => writeLibraryMarker(config, instanceId));
+      if (!written.ok) return bucketProblem(written);
+    }
+    recordLocation(sqlite, { backend: decision.backend, instanceId });
+    fillImageBackends(sqlite, decision.backend);
+    console.log(`[storage] recorded the library as on ${describe(decision.backend)}`);
+  }
+
+  if (config) {
+    const probed = await askBucket(() => probeAccess(config));
+    if (!probed.ok) return bucketProblem(probed);
+  }
+}
+
+/** One listing of the bucket, rather than a request per Image. */
+async function locateOriginals(config: S3Config) {
+  const stored = new Set(await listObjectKeys(config, ""));
+  const rows = await db.select({ storageKey: schema.images.storageKey }).from(schema.images);
+
+  let inBucket = 0;
+  let onDiskOnly = 0;
+  for (const { storageKey } of rows) {
+    if (stored.has(storageKey)) inBucket++;
+    else if (existsSync(join(imagesDir, storageKey))) onDiskOnly++;
+  }
+  return { total: rows.length, inBucket, onDiskOnly };
+}
+
+function describe(backend: Backend): string {
+  return backend === "disk" ? "local disk" : `bucket ${s3Config?.bucket}`;
+}
+
+function bucketProblem(answer: Extract<BucketAnswer<unknown>, { ok: false }>): void {
+  if (answer.kind === "rejected")
+    throw new Error(`[storage] ${messages.bucketRejected(answer.detail)}`);
+  console.warn(`[storage] ${messages.bucketUnreachable(answer.detail)}`);
+}
+
+/** Runs one call against the bucket, sorting any failure for `decideStartup`. */
+async function askBucket<T>(call: () => Promise<T>): Promise<BucketAnswer<T>> {
+  try {
+    return { ok: true, value: await call() };
+  } catch (error) {
+    return { ok: false, ...classifyBucketError(error) };
+  }
+}
+
+await checkLocation();
+
+export const storage: Storage = new GuardedStorage(
+  s3Config ? new S3Storage(s3Config) : new LocalStorage(),
+);
 
 /** Derivatives live beside the original under the Image's id. */
 export const storageKeys = {

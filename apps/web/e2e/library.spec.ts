@@ -144,17 +144,14 @@ test.describe("Stream and upload", () => {
 });
 
 test.describe("Detail panel", () => {
-  test("opens beside the image and shows an uploaded image has no source", async ({
-    page,
-    request,
-  }) => {
+  test("opens beside the image, with no source for an upload", async ({ page, request }) => {
     await uploadImages(request, 1);
     await page.goto("/");
     await openDetails(page);
 
     const panel = page.getByRole("dialog");
     await expect(panel).toBeVisible();
-    await expect(panel.getByText("Uploaded — no source page")).toBeVisible();
+    await expect(panel.getByLabel("Source page")).toHaveValue("");
     // Both params, because the panel is a column inside the viewer rather than
     // a surface that replaces it.
     await expect(page).toHaveURL(/\?.*view=/);

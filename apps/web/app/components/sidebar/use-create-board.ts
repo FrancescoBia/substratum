@@ -6,7 +6,7 @@ import type { action } from "~/routes/boards";
 /**
  * Creates a board and opens it once the list has it, so its row arrives
  * unselected and the selection plays on it like any other. Focus follows to its
- * row, unless the person has already moved it out of the Add Board field.
+ * row, unless the person has already moved it out of the "Add board" field.
  */
 export const useCreateBoard = (listRef: RefObject<HTMLElement | null>) => {
   const fetcher = useFetcher<typeof action>();

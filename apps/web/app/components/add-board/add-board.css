@@ -1,5 +1,5 @@
 /**
- * The Add Board button turning into the field that names the board
+ * The "Add board" button turning into the field that names the board
  * (`add-board.tsx`). The label sits where the input's text starts and is pushed
  * to the centre while closed: `cqw` is the field's own width and `50%` the
  * label's, so it centres without measuring and renders right on the server.

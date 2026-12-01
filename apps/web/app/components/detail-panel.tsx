@@ -41,10 +41,10 @@ export function DetailPanelBody({
       header={
         <>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-foreground text-base font-medium">Edit Asset</h2>
+            <h2 className="text-foreground text-base font-medium">Edit asset</h2>
             <Button size="icon-lg" variant="secondary" className="rounded-full" onClick={onClose}>
               <XIcon />
-              <span className="sr-only">Close Details</span>
+              <span className="sr-only">Close details</span>
             </Button>
           </div>
 

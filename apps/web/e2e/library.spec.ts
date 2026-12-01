@@ -587,7 +587,7 @@ test.describe("Triage", () => {
 test.describe("Boards", () => {
   test("can be created from the sidebar", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Add Board" }).click();
+    await page.getByRole("button", { name: "Add board" }).click();
     await page.getByPlaceholder("Board name…").fill("Moodboard");
     await page.getByPlaceholder("Board name…").press("Enter");
 

@@ -72,7 +72,7 @@ export const AddBoard = ({
         type="button"
         tabIndex={open ? -1 : 0}
         aria-hidden={open}
-        aria-label="Add Board"
+        aria-label="Add board"
         className="add-board-trigger absolute inset-0 rounded-[inherit] outline-none"
         onClick={(event) => {
           // `detail` counts clicks, and is 0 when Enter or Space pressed the button.
@@ -87,7 +87,7 @@ export const AddBoard = ({
         className="add-board-text pointer-events-none absolute inset-y-0 left-2.5 flex items-center whitespace-nowrap"
       >
         <PlusCircleIcon className="add-board-icon size-icon absolute top-1/2 right-full mr-1.5 -translate-y-1/2" />
-        <span className="add-board-label">Add Board</span>
+        <span className="add-board-label">Add board</span>
         <span
           className="add-board-placeholder absolute top-1/2 left-0 -translate-y-1/2"
           style={{ visibility: open && name ? "hidden" : undefined }}

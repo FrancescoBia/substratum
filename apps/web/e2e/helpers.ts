@@ -259,3 +259,25 @@ export async function dropFiles(
   await page.dispatchEvent("body", "dragenter", { dataTransfer: handle });
   await page.dispatchEvent("body", "drop", { dataTransfer: handle });
 }
+
+/**
+ * Presses the details panel's "Save changes" and waits for the save to land:
+ * once the stored values are back the draft is clean again, so the button
+ * disables.
+ */
+export async function saveDetails(page: Page) {
+  const save = detailsPanel(page).getByRole("button", { name: "Save changes" });
+  await save.click();
+  await expect(save).toBeDisabled();
+}
+
+/**
+ * Back to the grid from the details panel. The panel is the layer on top, so
+ * Escape closes it first, and only then the viewer.
+ */
+export async function closeDetailsAndViewer(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(detailsPanel(page)).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+}

@@ -40,17 +40,11 @@ export function DetailPanelBody({
       onTrashed={onClose}
       header={
         <>
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-foreground text-base font-medium">Edit Asset</h2>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="-mt-1 -mr-1"
-              onClick={onClose}
-            >
-              <XIcon className="size-4" />
-              <span className="sr-only">Close details</span>
+            <Button size="icon-lg" variant="secondary" className="rounded-full" onClick={onClose}>
+              <XIcon />
+              <span className="sr-only">Close Details</span>
             </Button>
           </div>
 

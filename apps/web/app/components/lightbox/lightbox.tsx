@@ -1,7 +1,8 @@
 import { cn } from "cn";
-import { ArrowLeftIcon, ArrowRightIcon, InfoIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, FilePenIcon, InfoIcon, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useCallback, useEffect, useRef } from "react";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { DETAIL_PARAM } from "~/components/detail-panel";
 import { formatBytes, formatDuration } from "~/lib/media";
@@ -28,8 +29,8 @@ export type LightboxImage = {
  */
 const PANEL_TRANSITION_NAME = "lightbox-panel";
 
-const CONTROL =
-  "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex items-center justify-center gap-1.5 rounded-full outline-none transition focus-visible:ring-2";
+// const CONTROL =
+// "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex items-center justify-center gap-1.5 rounded-full outline-none transition focus-visible:ring-2";
 
 /**
  * The full-size viewer: one Image on a plain surface, above whatever grid opened
@@ -249,10 +250,6 @@ function LightboxBody({
               {index + 1} / {total}
             </span>
           )}
-          {/* Opens the panel beside the Image, and is hidden while it is open:
-              the panel closes itself. Never open on its own — the viewer is for
-              looking, and the Owner asks for the editing surface when they want
-              it. */}
           {captions && detailsHref && (
             <Link
               to={detailsHref(image.id)}
@@ -260,16 +257,20 @@ function LightboxBody({
               replace
               viewTransition
               onClick={() => morphFromTile(image.id)}
-              className={cn(CONTROL, "h-9 px-3")}
+              className={buttonVariants({ variant: "ghost" })}
             >
-              <InfoIcon className="size-4" /> Details
+              <FilePenIcon /> Edit
             </Link>
           )}
           {captions && (
-            <DialogPrimitive.Close className={cn(CONTROL, "bg-muted text-foreground size-9")}>
-              <XIcon className="size-4" />
-              <span className="sr-only">Close</span>
-            </DialogPrimitive.Close>
+            <DialogPrimitive.Close
+              render={
+                <Button size="icon-lg" variant="secondary" className="rounded-full">
+                  <XIcon />
+                  <span className="sr-only">Close</span>
+                </Button>
+              }
+            />
           )}
         </div>
       </div>
@@ -306,15 +307,17 @@ function StepButton({
 }) {
   const Icon = direction < 0 ? ArrowLeftIcon : ArrowRightIcon;
   return (
-    <button
+    <Button
       type="button"
-      className={cn(CONTROL, "size-9 disabled:pointer-events-none disabled:opacity-30")}
+      variant="secondary"
+      size="icon-lg"
+      className="rounded-full"
       disabled={disabled}
       onClick={() => onStep(direction)}
     >
-      <Icon className="size-4" />
+      <Icon />
       <span className="sr-only">{direction < 0 ? "Previous image" : "Next image"}</span>
-    </button>
+    </Button>
   );
 }
 

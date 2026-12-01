@@ -2,6 +2,7 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { requireOwnerSession } from "~/auth/session.server";
 import { db, schema } from "~/db/index.server";
 import { normalizeTag, pruneOrphanTags, resolveTagId } from "~/lib/library.server";
+import { normalizeSourceUrl } from "~/lib/source-url";
 import { storage, storageKeys } from "~/lib/storage.server";
 import type { Route } from "./+types/image.$id";
 
@@ -63,9 +64,9 @@ export async function action({ request, params }: Route.ActionArgs) {
       const title = String(form.get("title") ?? "")
         .trim()
         .slice(0, 200);
-      const sourcePageUrl = String(form.get("sourcePageUrl") ?? "").trim();
-      if (sourcePageUrl && !isHttpUrl(sourcePageUrl)) {
-        return { ok: false, error: "Enter an http or https URL." };
+      const sourcePageUrl = normalizeSourceUrl(String(form.get("sourcePageUrl") ?? ""));
+      if (sourcePageUrl === null) {
+        return { ok: false, error: "Enter a web address, like example.com/page." };
       }
       const note = String(form.get("note") ?? "");
       const boardIds = new Set(form.getAll("boardId").map(String));
@@ -166,15 +167,5 @@ export async function action({ request, params }: Route.ActionArgs) {
 
     default:
       return { ok: false, error: `Unknown intent: ${intent}` };
-  }
-}
-
-/** Same gate as ingestion uses: only http and https ever get stored. */
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
   }
 }

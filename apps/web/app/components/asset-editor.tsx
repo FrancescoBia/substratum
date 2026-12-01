@@ -30,6 +30,7 @@ import type { ImageDetail } from "~/lib/library.server";
 import type { action as imageAction } from "~/routes/image.$id";
 import { formatBytes, formatDuration } from "~/lib/media";
 import { TAGS_ENABLED } from "~/lib/features";
+import { normalizeSourceUrl } from "~/lib/source-url";
 
 /**
  * The search param holding the asset being edited: the detail panel beside the
@@ -111,8 +112,8 @@ export function useAssetEditor(asset: ImageDetail, { onSaved }: { onSaved?: () =
 
   function submit() {
     if (!dirty || saving) return;
-    const url = draft.sourcePageUrl.trim();
-    if (url && !isHttpUrl(url)) {
+    const url = normalizeSourceUrl(draft.sourcePageUrl);
+    if (url === null) {
       setUrlError(URL_ERROR);
       return;
     }
@@ -248,9 +249,12 @@ export function AssetEditorForm({
             <Input
               disabled={saving}
               id={`${ids}-source`}
-              type="url"
+              type="text"
               inputMode="url"
-              placeholder="https://…"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="example.com/page"
               value={draft.sourcePageUrl}
               aria-invalid={urlError !== null}
               onChange={(event) => {
@@ -258,8 +262,7 @@ export function AssetEditorForm({
                 setUrlError(null);
               }}
               onBlur={() => {
-                const next = draft.sourcePageUrl.trim();
-                if (next && !isHttpUrl(next)) setUrlError(URL_ERROR);
+                if (normalizeSourceUrl(draft.sourcePageUrl) === null) setUrlError(URL_ERROR);
               }}
             />
             {/* A plain anchor, not `Button`: Base UI forces role="button" onto a
@@ -272,7 +275,7 @@ export function AssetEditorForm({
                 title={`Open ${hostOf(asset.sourcePageUrl)}`}
                 className={buttonVariants({ variant: "ghost", size: "icon" })}
               >
-                <ExternalLinkIcon className="size-4" />
+                <ExternalLinkIcon className="size-icon" />
                 <span className="sr-only">Open source page</span>
               </a>
             )}
@@ -427,7 +430,7 @@ export function AssetEditorForm({
   );
 }
 
-const URL_ERROR = "Enter an http or https URL.";
+const URL_ERROR = "Enter a web address, like example.com/page.";
 
 /** Everything the form edits, as the fields currently hold it. */
 type Draft = {
@@ -535,16 +538,6 @@ function isTextEntry(element: Element | null): boolean {
     element instanceof HTMLSelectElement ||
     (element instanceof HTMLElement && element.isContentEditable)
   );
-}
-
-/** Mirrors the action's gate: only http and https are ever stored. */
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 function hostOf(url: string): string {

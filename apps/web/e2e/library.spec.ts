@@ -322,19 +322,21 @@ test.describe("Detail panel", () => {
     await openDetails(page);
 
     const panel = page.getByRole("dialog");
-    const url = panel.getByPlaceholder("https://…");
+    const url = panel.getByPlaceholder("example.com/page");
+    const error = panel.getByText("Enter a web address, like example.com/page.");
 
-    // Rejected without a scheme, and the field says so rather than silently
-    // dropping the edit.
-    await url.fill("example.invalid/not-a-url");
+    // Rejected when it isn't an address, and the field says so rather than
+    // silently dropping the edit.
+    await url.fill("not a url");
     await url.blur();
-    await expect(panel.getByText("Enter an http or https URL.")).toBeVisible();
+    await expect(error).toBeVisible();
     // Saving is refused too: no link to open appeared.
     await panel.getByRole("button", { name: "Save changes" }).click();
-    await expect(panel.getByText("Enter an http or https URL.")).toBeVisible();
+    await expect(error).toBeVisible();
     await expect(panel.getByRole("link", { name: "Open source page" })).toBeHidden();
 
-    await url.fill("https://example.invalid/found-here");
+    // The scheme is optional: a bare address is stored as https.
+    await url.fill("example.invalid/found-here");
     await saveDetails(page);
     await expect(panel.getByText("Uploaded — no source page")).toBeHidden();
     await expect(panel.getByRole("link", { name: "Open source page" })).toHaveAttribute(

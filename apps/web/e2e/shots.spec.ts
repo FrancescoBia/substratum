@@ -45,7 +45,7 @@ test("capture every view", async ({ page, request }) => {
   const panel = detailsPanel(page);
   await panel.waitFor();
   await panel.getByPlaceholder("Untitled").fill("Stairwell, Barbican");
-  await panel.getByPlaceholder("https://…").fill("https://example.com/barbican");
+  await panel.getByPlaceholder("example.com/page").fill("https://example.com/barbican");
   await saveDetails(page);
 
   await test.step.skip("Add a tag", async () => {

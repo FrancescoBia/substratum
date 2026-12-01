@@ -21,6 +21,7 @@ import {
   FieldSet,
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { Kbd, KbdGroup } from "@repo/ui/components/kbd";
 import { Textarea } from "@repo/ui/components/textarea";
 import { ExternalLinkIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -31,9 +32,9 @@ import { formatBytes, formatDuration } from "~/lib/media";
 import { TAGS_ENABLED } from "~/lib/features";
 
 /**
- * The search param holding the asset whose details are open. Paired with
- * `LIGHTBOX_PARAM`: the panel only ever opens beside the full-size viewer, so
- * this is never set without that one.
+ * The search param holding the asset being edited: the detail panel beside the
+ * full-size viewer, or the current item in triage. The library layout loads its
+ * `ImageDetail` whichever view sets it.
  */
 export const DETAIL_PARAM = "image";
 
@@ -46,8 +47,11 @@ export type AssetEditor = ReturnType<typeof useAssetEditor>;
  * The draft behind `AssetEditorForm`. Edits collect locally and reach the
  * server in one "save" request. Use it in a component keyed by `asset.id`, so a
  * different asset never inherits the draft.
+ *
+ * While a save is pending the draft is frozen: every edit is ignored, so what
+ * lands is exactly what was sent. `onSaved` runs once it has landed.
  */
-export function useAssetEditor(asset: ImageDetail) {
+export function useAssetEditor(asset: ImageDetail, { onSaved }: { onSaved?: () => void } = {}) {
   const edit = useFetcher();
   const save = useFetcher<typeof imageAction>();
   const saving = save.state !== "idle";
@@ -58,25 +62,41 @@ export function useAssetEditor(asset: ImageDetail) {
   const [urlError, setUrlError] = useState<string | null>(null);
   const saveError = save.state === "idle" && save.data?.ok === false ? save.data.error : null;
 
-  // The draft as it was sent. Once the save has landed and the loader has
-  // brought back what was stored, the draft starts again from that, so the
-  // server's tidying (a trimmed name, a normalised tag) does not read as an
-  // unsaved change. Unless the Owner kept typing while it was in flight.
-  const submitted = useRef<Draft | null>(null);
+  // The draft as it was sent, then `inFlight` once the fetcher has left "idle".
+  // Until then an "idle" means the save has not started yet, and reading it as
+  // landed would end the save before it began.
+  const submitted = useRef<{ draft: Draft; inFlight: boolean } | null>(null);
+  const onSavedRef = useRef(onSaved);
   useEffect(() => {
-    if (save.state !== "idle" || !submitted.current) return;
-    const sent = submitted.current;
+    onSavedRef.current = onSaved;
+  });
+  // Once the save has landed and the loader has brought back what was stored,
+  // the draft starts again from that, so the server's tidying (a trimmed name,
+  // a normalised tag) does not read as an unsaved change.
+  useEffect(() => {
+    const pending = submitted.current;
+    if (!pending) return;
+    if (save.state !== "idle") {
+      pending.inFlight = true;
+      return;
+    }
+    if (!pending.inFlight) return;
     submitted.current = null;
-    if (save.data?.ok) setDraft((current) => (sameDraft(current, sent) ? draftOf(asset) : current));
+    if (save.data?.ok) {
+      setDraft((current) => (sameDraft(current, pending.draft) ? draftOf(asset) : current));
+      onSavedRef.current?.();
+    }
   }, [save.state, save.data, asset]);
 
   const { blocker, leaveWithoutAsking } = useUnsavedChangesGuard(asset.id, dirty);
 
   function update(fields: Partial<Draft>) {
+    if (saving) return;
     setDraft((current) => ({ ...current, ...fields }));
   }
 
   function toggleBoard(boardId: string) {
+    if (saving) return;
     setDraft((current) => ({
       ...current,
       boardIds: current.boardIds.includes(boardId)
@@ -96,7 +116,7 @@ export function useAssetEditor(asset: ImageDetail) {
       setUrlError(URL_ERROR);
       return;
     }
-    submitted.current = draft;
+    submitted.current = { draft, inFlight: false };
     const form = new FormData();
     form.set("intent", "save");
     form.set("title", draft.title);
@@ -146,8 +166,27 @@ export function AssetEditorForm({
   onSubmit: () => void;
   onTrashed: () => void;
 }) {
-  const { asset, draft, update, urlError, setUrlError, saveError, blocker } = editor;
+  const { asset, draft, update, urlError, setUrlError, saveError, blocker, saving } = editor;
   const ids = useId();
+  const typing = useTextEntryFocus();
+
+  // 1–9 tick the first nine boards; with Option/Alt they work from inside a
+  // text field too. Capture, like the lightbox's arrow keys, so the dialog the
+  // detail panel sits in cannot swallow them first.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey) return;
+      if (blocker.state === "blocked") return;
+      if (!event.altKey && isTextEntry(document.activeElement)) return;
+      const digit = boardDigit(event);
+      if (digit === null || digit > Math.min(boards.length, 9)) return;
+      event.preventDefault();
+      editor.toggleBoard(boards[digit - 1].id);
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   const [tagInput, setTagInput] = useState("");
 
   function addTag(name: string) {
@@ -190,6 +229,7 @@ export function AssetEditorForm({
         <Field>
           <FieldLabel htmlFor={`${ids}-name`}>Name</FieldLabel>
           <Input
+            disabled={saving}
             id={`${ids}-name`}
             placeholder={asset.sourcePageTitle || "Untitled"}
             value={draft.title}
@@ -206,6 +246,7 @@ export function AssetEditorForm({
           <FieldLabel htmlFor={`${ids}-source`}>Source page</FieldLabel>
           <div className="flex items-center gap-1.5">
             <Input
+              disabled={saving}
               id={`${ids}-source`}
               type="url"
               inputMode="url"
@@ -243,6 +284,7 @@ export function AssetEditorForm({
       <Field>
         <FieldLabel htmlFor={`${ids}-note`}>Note</FieldLabel>
         <Textarea
+          disabled={saving}
           id={`${ids}-note`}
           placeholder="Add a note here…"
           value={draft.note}
@@ -256,18 +298,27 @@ export function AssetEditorForm({
           <FieldDescription>No boards yet — create one from the sidebar.</FieldDescription>
         )}
         <FieldGroup data-slot="checkbox-group">
-          {boards.map((board) => (
+          {boards.map((board, index) => (
             <label key={board.id} className="flex cursor-pointer items-center gap-2">
               <Checkbox
+                disabled={saving}
                 checked={draft.boardIds.includes(board.id)}
                 onCheckedChange={() => editor.toggleBoard(board.id)}
               />
               <span>{board.name}</span>
-              {board.published && (
-                <Badge variant="outline" className="ml-auto text-xs">
-                  published
-                </Badge>
-              )}
+              <span className="ml-auto flex items-center gap-2">
+                {board.published && (
+                  <Badge variant="outline" className="text-xs">
+                    published
+                  </Badge>
+                )}
+                {index < 9 && (
+                  <KbdGroup>
+                    {typing && <Kbd>{altKeyLabel()}</Kbd>}
+                    <Kbd>{index + 1}</Kbd>
+                  </KbdGroup>
+                )}
+              </span>
             </label>
           ))}
         </FieldGroup>
@@ -292,6 +343,7 @@ export function AssetEditorForm({
             </div>
           )}
           <Input
+            disabled={saving}
             id={`${ids}-tag`}
             placeholder="Add a tag…"
             value={tagInput}
@@ -415,13 +467,13 @@ function sameMembers(a: string[], b: string[]): boolean {
 }
 
 /**
- * Holds back any navigation that would take this asset's panel off screen while
- * it has unsaved changes, so the panel can ask first: its own close button, the
- * Details toggle, closing the viewer and Back are all navigations. Closing or
- * reloading the tab gets the browser's own prompt instead.
+ * Holds back any navigation that would take this asset's form off screen while
+ * it has unsaved changes, so the form can ask first: closing the panel or the
+ * viewer, skipping in triage, the sidebar and Back are all navigations. Closing
+ * or reloading the tab gets the browser's own prompt instead.
  *
  * `leaveWithoutAsking` is for leaving on purpose, where the draft no longer
- * matters: trashing the asset.
+ * matters: trashing the asset, or moving on once it has saved.
  */
 function useUnsavedChangesGuard(assetId: string, dirty: boolean) {
   const leaving = useRef(false);
@@ -445,6 +497,48 @@ function useUnsavedChangesGuard(assetId: string, dirty: boolean) {
       leaving.current = true;
     },
   };
+}
+
+/**
+ * The 1–9 a key press means. With Option held a Mac types `¡`, `™`… instead,
+ * so a modified press goes by the physical key rather than the character.
+ */
+function boardDigit(event: KeyboardEvent): number | null {
+  const match = event.altKey ? /^Digit([1-9])$/.exec(event.code) : /^[1-9]$/.exec(event.key);
+  return match ? Number(match[1] ?? match[0]) : null;
+}
+
+/**
+ * Whether a text field has focus, which is when the board hints have to name
+ * the modifier. False on the server and on hydration, so the hint can only
+ * change once the page is interactive.
+ */
+function useTextEntryFocus() {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const sync = () => setTyping(isTextEntry(document.activeElement));
+    sync();
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", sync);
+    return () => {
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", sync);
+    };
+  }, []);
+  return typing;
+}
+
+function altKeyLabel() {
+  return /Mac|iPhone|iPad/.test(navigator.platform) ? "⌥" : "Alt";
+}
+
+function isTextEntry(element: Element | null): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  );
 }
 
 /** Mirrors the action's gate: only http and https are ever stored. */

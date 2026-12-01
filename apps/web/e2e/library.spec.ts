@@ -383,6 +383,30 @@ test.describe("Detail panel", () => {
     await expect(page.locator("main img")).toHaveCount(1);
   });
 
+  test("number keys tick boards, and need Alt while typing", async ({ page, request }) => {
+    await uploadImages(request, 1);
+    await createBoard(request, "Dark UI");
+    await page.goto("/");
+
+    await openDetails(page);
+    const panel = detailsPanel(page);
+    const darkUi = panel.getByRole("checkbox").first();
+    const hint = panel.locator("[data-slot=kbd-group]").first();
+
+    await expect(hint).toHaveText("1");
+    await page.keyboard.press("1");
+    await expect(darkUi).toBeChecked();
+
+    const note = panel.getByLabel("Note");
+    await note.fill("1");
+    await expect(darkUi).toBeChecked();
+    await expect(hint).toHaveText(/^(⌥|Alt)1$/);
+
+    await note.press("Alt+Digit1");
+    await expect(darkUi).not.toBeChecked();
+    await expect(note).toHaveValue("1");
+  });
+
   test("trashing removes it from the Stream and it can be restored", async ({ page, request }) => {
     await uploadImages(request, 2);
     await page.goto("/");
@@ -495,7 +519,10 @@ test.describe("Triage", () => {
   test("number keys file an image and the queue advances", async ({ page, request }) => {
     await uploadImages(request, 2);
     await createBoard(request, "Typography");
-    await page.goto("/triage");
+    // Through the sidebar, not `goto`: a client navigation is what reaches the
+    // loader's redirect as a data request.
+    await page.goto("/");
+    await page.getByRole("link", { name: /Triage/ }).click();
 
     await expect(page.getByText("1 of 2")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Triage" })).toBeVisible();
@@ -503,23 +530,55 @@ test.describe("Triage", () => {
     // in an effect, and a "1" sent before that is ignored.
     await expect(page.locator("html")).toHaveAttribute("data-triage-keys", "true");
 
-    // "1" toggles the first board without touching the mouse.
+    // "1" toggles the first board without touching the mouse, and Enter saves
+    // the draft and moves on.
     await page.keyboard.press("1");
     await expect(page.getByRole("checkbox").first()).toBeChecked();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("2 of 2")).toBeVisible();
 
     // Filing an image revalidates the loader, which shrinks its untriaged
-    // queue. Waiting for that to land first is what makes this a regression
-    // test for the queue being snapshotted rather than read live.
+    // queue. That it has landed and the cursor still reads "2 of 2" is what
+    // makes this a regression test for the queue being snapshotted.
     await expect(page.getByRole("link", { name: /Typography/ })).toContainText("1");
-
-    await page.keyboard.press("s");
     await expect(page.getByText("2 of 2")).toBeVisible();
+    await expect(page.getByRole("checkbox").first()).not.toBeChecked();
 
     await page.keyboard.press("s");
     await expect(page.getByRole("heading", { name: "End of the queue" })).toBeVisible();
 
     await page.goto("/");
     await expect(page.getByRole("link", { name: /Typography/ })).toContainText("1");
+  });
+
+  test("the form is frozen while a save is pending", async ({ page, request }) => {
+    await uploadImages(request, 2);
+    await createBoard(request, "Alpha");
+    await createBoard(request, "Beta");
+    // Slow enough to press a key while the save is in flight.
+    await page.route(/\/image\/[^/]+$/, async (route) => {
+      if (route.request().method() === "POST") await new Promise((done) => setTimeout(done, 800));
+      await route.continue();
+    });
+    await page.goto("/triage");
+    await expect(page.locator("html")).toHaveAttribute("data-triage-keys", "true");
+
+    const boxes = page.getByRole("checkbox");
+    await page.keyboard.press("1");
+    await page.keyboard.press("Enter");
+    await expect(boxes.first()).toBeDisabled();
+    await page.keyboard.press("2");
+    // Long enough for a tick from "2" to have rendered before it is ruled out:
+    // there is no event to wait on when the right outcome is that nothing moves.
+    // Read once rather than `not.toBeChecked()`, which would retry until the
+    // next image's unticked box satisfied it.
+    await page.waitForTimeout(150);
+    expect(await boxes.nth(1).isChecked()).toBe(false);
+
+    // Only what was sent is saved, and triage moves on once it has landed.
+    await expect(page.getByText("2 of 2")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Alpha/ })).toContainText("1");
+    await expect(page.getByRole("link", { name: /Beta/ })).not.toContainText("1");
   });
 });
 

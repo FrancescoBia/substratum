@@ -1,16 +1,19 @@
 import { Badge } from "@repo/ui/components/badge";
 import { Button, buttonVariants } from "@repo/ui/components/button";
-import { Checkbox } from "@repo/ui/components/checkbox";
-import { Input } from "@repo/ui/components/input";
-import { ArrowRightIcon, CheckIcon, ExternalLinkIcon, Trash2Icon } from "lucide-react";
+import { Kbd } from "@repo/ui/components/kbd";
+import { CheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useFetcher } from "react-router";
+import { Link, redirect, useNavigate, useRouteLoaderData, useSearchParams } from "react-router";
 import { requireOwnerSession } from "~/auth/session.server";
+import { DETAIL_PARAM, AssetEditorForm, useAssetEditor } from "~/components/asset-editor";
 import { fullSizeSrcSet } from "~/lib/image-variants";
-import { listBoards, listTags, listUntriaged } from "~/lib/library.server";
+import { listUntriaged, type ImageDetail } from "~/lib/library.server";
 import { countLabel } from "~/lib/media";
+import type { loader as libraryLoader } from "~/routes/library";
 import type { Route } from "./+types/triage";
-import { TAGS_ENABLED } from "~/lib/features";
+
+/** Set instead of `?image=` once the queue has been walked to the end. */
+const DONE_PARAM = "done";
 
 export function meta() {
   return [{ title: "Triage · Substratum" }];
@@ -19,102 +22,61 @@ export function meta() {
 export async function loader({ request }: Route.LoaderArgs) {
   await requireOwnerSession(request);
 
-  // Untriaged means no Boards and no Tags, so the queue needs no per-Image
-  // detail fetch — everything shown here comes from this one query.
-  const [queue, boards, tags] = await Promise.all([listUntriaged(), listBoards(), listTags()]);
-  return { queue, boards, tags };
+  const queue = await listUntriaged();
+
+  // The current item lives in `?image=`, which the library layout loads as the
+  // full `ImageDetail` the edit form needs. Entering triage pins it to the
+  // first item, so the server HTML already has the form.
+  //
+  // Not `url.pathname`: on a client navigation that is `/triage.data`.
+  const params = new URL(request.url).searchParams;
+  if (queue.length > 0 && !params.has(DETAIL_PARAM) && !params.has(DONE_PARAM)) {
+    params.set(DETAIL_PARAM, queue[0].id);
+    throw redirect(`/triage?${params}`);
+  }
+
+  return { queue };
 }
 
 /**
- * The focused inbox from the prototype: one Image at a time, boards on number
- * keys, tag by typing. Built for clearing a backlog in one sitting, which the
- * detail panel is too slow for.
+ * The focused inbox: one asset at a time, boards on number keys, the same edit
+ * form as the detail panel. Built for clearing a backlog in one sitting.
  *
- * The queue is captured once on entry and walked locally. Filing an Image makes
+ * The queue is captured once on entry and walked locally. Filing an asset makes
  * it triaged, so a live-updating queue would reshuffle underneath the cursor.
  */
 export default function Triage({ loaderData }: Route.ComponentProps) {
-  const { boards, tags } = loaderData;
+  const library = useRouteLoaderData<typeof libraryLoader>("routes/library");
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  // Snapshotted on mount, and this genuinely matters: filing an Image makes it
-  // triaged, so every edit revalidates the loader and shrinks its queue. Reading
-  // that live would pull items out from under the cursor — you would file one
-  // image and be told the inbox was empty.
-  const [queue] = useState(() => loaderData.queue);
+  // Snapshotted, and this genuinely matters: every save revalidates the loader
+  // and shrinks its queue. Reading that live would pull items out from under
+  // the cursor. Re-taken only when the URL points at an asset the snapshot has
+  // never seen — something captured since, reached through the sidebar link.
+  const [queue, setQueue] = useState(() => loaderData.queue);
+  const currentId = searchParams.get(DETAIL_PARAM);
+  if (currentId && !queue.some((item) => item.id === currentId)) {
+    if (loaderData.queue.some((item) => item.id === currentId)) setQueue(loaderData.queue);
+  }
 
-  const [cursor, setCursor] = useState(0);
-  const edit = useFetcher();
-
-  const current = queue[cursor];
-  const currentId = current?.id;
+  const done = searchParams.has(DONE_PARAM);
+  const cursor = currentId ? queue.findIndex((item) => item.id === currentId) : -1;
+  const current = cursor >= 0 ? queue[cursor] : undefined;
   const total = queue.length;
 
-  // Every Image here starts with nothing assigned, so local state is the whole
-  // truth for this session — no per-Image loading as the cursor moves.
-  const [assigned, setAssigned] = useState<Record<string, string[]>>({});
-  const [tagged, setTagged] = useState<Record<string, string[]>>({});
-  const [tagInput, setTagInput] = useState("");
-
-  const boardIds = currentId ? (assigned[currentId] ?? []) : [];
-  const imageTags = currentId ? (tagged[currentId] ?? []) : [];
-
-  function toggleBoard(boardId: string) {
-    if (!currentId) return;
-    const next = boardIds.includes(boardId)
-      ? boardIds.filter((id) => id !== boardId)
-      : [...boardIds, boardId];
-    setAssigned((state) => ({ ...state, [currentId]: next }));
-    edit.submit(
-      { intent: "toggle-board", boardId },
-      { method: "post", action: `/image/${currentId}` },
-    );
+  // Replacing, not pushing: stepping through a queue is not history worth
+  // walking back through. Skipping with unsaved edits is held by the form's
+  // guard, which asks first.
+  function advance() {
+    const next = queue[cursor + 1];
+    navigate(next ? `?${DETAIL_PARAM}=${next.id}` : `?${DONE_PARAM}`, {
+      replace: true,
+      preventScrollReset: true,
+    });
   }
 
-  function addTag(name: string) {
-    if (!currentId || !name.trim()) return;
-    const normalized = name.trim().toLowerCase().replace(/\s+/g, "-");
-    if (!imageTags.includes(normalized)) {
-      setTagged((state) => ({ ...state, [currentId]: [...imageTags, normalized] }));
-    }
-    edit.submit(
-      { intent: "add-tag", tag: name },
-      { method: "post", action: `/image/${currentId}` },
-    );
-    setTagInput("");
-  }
-
-  const advance = () => setCursor((value) => value + 1);
-
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const element = document.activeElement;
-      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) return;
-      if (!currentId) return;
-
-      const digit = Number(event.key);
-      if (digit >= 1 && digit <= Math.min(boards.length, 9)) {
-        event.preventDefault();
-        toggleBoard(boards[digit - 1].id);
-        return;
-      }
-      if (event.key === "s" || event.key === "Enter" || event.key === "ArrowRight") {
-        event.preventDefault();
-        advance();
-      }
-    }
-
-    window.addEventListener("keydown", onKey);
-    // The server HTML already shows the queue, so a key that arrives before
-    // this effect is dropped. The attribute is only present while the listener
-    // is, which is what the triage shortcut test waits on.
-    document.documentElement.setAttribute("data-triage-keys", "true");
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.documentElement.removeAttribute("data-triage-keys");
-    };
-  });
-
-  if (total === 0 || cursor >= total) {
+  if (done || !current) {
     return (
       <div className="flex h-full items-center justify-center p-6">
         <div className="text-center">
@@ -144,10 +106,9 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
     );
   }
 
-  const suggestions = tags
-    .map((tag) => tag.name)
-    .filter((name) => !imageTags.includes(name))
-    .slice(0, 5);
+  const boards = library?.boards ?? [];
+  // Lags a step behind while the next asset's detail loads.
+  const detail = library?.selected?.id === current.id ? library.selected : null;
 
   return (
     <div className="flex h-full flex-col">
@@ -156,18 +117,18 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
         <Badge variant="secondary">
           {cursor + 1} of {total}
         </Badge>
-        <span className="text-muted-foreground ml-auto text-xs">
-          {boards.length > 0 && `1–${Math.min(boards.length, 9)} boards · `}s skip
+        <span className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs font-mono">
+          <Kbd>↵</Kbd> save & next · <Kbd>S</Kbd> skip
         </span>
       </header>
 
-      <div className="grid min-h-0 flex-1 md:grid-cols-[1fr_340px]">
+      <div className="grid min-h-0 flex-1 md:grid-cols-[1fr_360px]">
         <div className="bg-muted/40 flex items-center justify-center overflow-hidden p-6">
           {current.kind === "video" ? (
             <video
-              key={currentId}
-              src={`/img/${currentId}/original`}
-              poster={`/img/${currentId}/medium`}
+              key={current.id}
+              src={`/img/${current.id}/original`}
+              poster={`/img/${current.id}/medium`}
               autoPlay
               muted
               loop
@@ -177,8 +138,8 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
             />
           ) : (
             <img
-              key={currentId}
-              src={`/img/${currentId}/medium`}
+              key={current.id}
+              src={`/img/${current.id}/medium`}
               // Same reasoning as the lightbox: this pane fills most of a wide
               // window, so `medium` alone is upscaled on a large retina display.
               // `100vw` overstates the box — the image is `object-contain` between
@@ -193,121 +154,96 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
           )}
         </div>
 
-        <div className="flex flex-col gap-4 border-l p-5 text-sm">
-          {current.sourcePageUrl ? (
-            <div>
-              <div className="font-medium">{current.title || "Untitled page"}</div>
-              <a
-                href={current.sourcePageUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-muted-foreground inline-flex items-center gap-1 text-xs hover:underline"
-              >
-                {hostOf(current.sourcePageUrl)}
-                <ExternalLinkIcon className="size-3" />
-              </a>
-            </div>
-          ) : (
-            <div className="text-muted-foreground text-xs">Uploaded — no source page</div>
+        <div className="bg-popover overflow-y-auto border-l">
+          {detail && (
+            <TriageEditor
+              key={detail.id}
+              asset={detail}
+              boards={boards}
+              allTags={library?.tags ?? []}
+              onNext={advance}
+            />
           )}
-
-          <div className="flex flex-col gap-2">
-            <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-              Boards
-            </div>
-            {boards.length === 0 && (
-              <p className="text-muted-foreground text-xs">
-                No boards yet — create one from the sidebar.
-              </p>
-            )}
-            {boards.map((board, index) => (
-              <label key={board.id} className="flex cursor-pointer items-center gap-2">
-                <Checkbox
-                  checked={boardIds.includes(board.id)}
-                  onCheckedChange={() => toggleBoard(board.id)}
-                />
-                <span>{board.name}</span>
-                {index < 9 && (
-                  <kbd className="bg-muted text-muted-foreground ml-auto rounded px-1.5 text-xs">
-                    {index + 1}
-                  </kbd>
-                )}
-              </label>
-            ))}
-          </div>
-
-          {TAGS_ENABLED && (
-            <div className="flex flex-col gap-2">
-              <div className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Tags
-              </div>
-              {imageTags.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {imageTags.map((tag) => (
-                    <Badge key={tag} variant="secondary">
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-              <Input
-                placeholder="Add a tag…"
-                value={tagInput}
-                onChange={(event) => setTagInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addTag(tagInput);
-                  }
-                }}
-              />
-              {suggestions.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {suggestions.map((name) => (
-                    <Badge
-                      key={name}
-                      variant="outline"
-                      className="cursor-pointer"
-                      onClick={() => addTag(name)}
-                    >
-                      + {name}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="mt-auto flex gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive"
-              title="Move to Trash"
-              onClick={() => {
-                edit.submit({ intent: "trash" }, { method: "post", action: `/image/${currentId}` });
-                advance();
-              }}
-            >
-              <Trash2Icon className="size-4" />
-            </Button>
-            <Button variant="outline" size="sm" className="flex-1" onClick={advance}>
-              Skip
-            </Button>
-            <Button size="sm" className="flex-1" onClick={advance}>
-              Next <ArrowRightIcon className="size-4" />
-            </Button>
-          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
+function TriageEditor({
+  asset,
+  boards,
+  allTags,
+  onNext,
+}: {
+  asset: ImageDetail;
+  boards: { id: string; name: string; published: boolean }[];
+  allTags: { name: string }[];
+  onNext: () => void;
+}) {
+  const editor = useAssetEditor(asset, {
+    onSaved: () => {
+      editor.leaveWithoutAsking();
+      onNext();
+    },
+  });
+
+  function saveAndNext() {
+    if (editor.dirty) editor.submit();
+    else onNext();
   }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const element = document.activeElement;
+      if (
+        element instanceof HTMLInputElement ||
+        element instanceof HTMLTextAreaElement ||
+        element instanceof HTMLButtonElement
+      ) {
+        return;
+      }
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        saveAndNext();
+        return;
+      }
+      if (event.key === "s" || event.key === "ArrowRight") {
+        event.preventDefault();
+        onNext();
+      }
+    }
+
+    window.addEventListener("keydown", onKey);
+    // The server HTML already shows the queue, so a key that arrives before
+    // this effect is dropped. The attribute is only present while the listener
+    // is, which is what the triage shortcut test waits on.
+    document.documentElement.setAttribute("data-triage-keys", "true");
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.removeAttribute("data-triage-keys");
+    };
+  });
+
+  return (
+    <AssetEditorForm
+      editor={editor}
+      boards={boards}
+      allTags={allTags}
+      onSubmit={saveAndNext}
+      onTrashed={onNext}
+      header={<h2 className="text-foreground text-base font-medium">File Asset</h2>}
+      actions={
+        <>
+          <Button type="button" variant="ghost" onClick={onNext}>
+            Skip
+          </Button>
+          <Button type="submit" disabled={editor.saving}>
+            {editor.saving ? "Saving…" : "Save & next"}
+          </Button>
+        </>
+      }
+    />
+  );
 }

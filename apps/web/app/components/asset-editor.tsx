@@ -1,0 +1,466 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@repo/ui/components/alert-dialog";
+import { Badge } from "@repo/ui/components/badge";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@repo/ui/components/field";
+import { Input } from "@repo/ui/components/input";
+import { Textarea } from "@repo/ui/components/textarea";
+import { ExternalLinkIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useBlocker, useFetcher } from "react-router";
+import type { ImageDetail } from "~/lib/library.server";
+import type { action as imageAction } from "~/routes/image.$id";
+import { formatBytes, formatDuration } from "~/lib/media";
+import { TAGS_ENABLED } from "~/lib/features";
+
+/**
+ * The search param holding the asset whose details are open. Paired with
+ * `LIGHTBOX_PARAM`: the panel only ever opens beside the full-size viewer, so
+ * this is never set without that one.
+ */
+export const DETAIL_PARAM = "image";
+
+type Board = { id: string; name: string; published: boolean };
+type Tag = { name: string };
+
+export type AssetEditor = ReturnType<typeof useAssetEditor>;
+
+/**
+ * The draft behind `AssetEditorForm`. Edits collect locally and reach the
+ * server in one "save" request. Use it in a component keyed by `asset.id`, so a
+ * different asset never inherits the draft.
+ */
+export function useAssetEditor(asset: ImageDetail) {
+  const edit = useFetcher();
+  const save = useFetcher<typeof imageAction>();
+  const saving = save.state !== "idle";
+  const [draft, setDraft] = useState(() => draftOf(asset));
+  const dirty = !sameDraft(draft, draftOf(asset));
+  // Checked here as well as in the action, so a typo is reported next to the
+  // field instead of only once Save is pressed.
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const saveError = save.state === "idle" && save.data?.ok === false ? save.data.error : null;
+
+  // The draft as it was sent. Once the save has landed and the loader has
+  // brought back what was stored, the draft starts again from that, so the
+  // server's tidying (a trimmed name, a normalised tag) does not read as an
+  // unsaved change. Unless the Owner kept typing while it was in flight.
+  const submitted = useRef<Draft | null>(null);
+  useEffect(() => {
+    if (save.state !== "idle" || !submitted.current) return;
+    const sent = submitted.current;
+    submitted.current = null;
+    if (save.data?.ok) setDraft((current) => (sameDraft(current, sent) ? draftOf(asset) : current));
+  }, [save.state, save.data, asset]);
+
+  const { blocker, leaveWithoutAsking } = useUnsavedChangesGuard(asset.id, dirty);
+
+  function update(fields: Partial<Draft>) {
+    setDraft((current) => ({ ...current, ...fields }));
+  }
+
+  function toggleBoard(boardId: string) {
+    setDraft((current) => ({
+      ...current,
+      boardIds: current.boardIds.includes(boardId)
+        ? current.boardIds.filter((id) => id !== boardId)
+        : [...current.boardIds, boardId],
+    }));
+  }
+
+  function send(fields: Record<string, string>) {
+    edit.submit(fields, { method: "post", action: `/image/${asset.id}` });
+  }
+
+  function submit() {
+    if (!dirty || saving) return;
+    const url = draft.sourcePageUrl.trim();
+    if (url && !isHttpUrl(url)) {
+      setUrlError(URL_ERROR);
+      return;
+    }
+    submitted.current = draft;
+    const form = new FormData();
+    form.set("intent", "save");
+    form.set("title", draft.title);
+    form.set("sourcePageUrl", url);
+    form.set("note", draft.note);
+    for (const boardId of draft.boardIds) form.append("boardId", boardId);
+    for (const tag of draft.tags) form.append("tag", tag);
+    save.submit(form, { method: "post", action: `/image/${asset.id}` });
+  }
+
+  return {
+    asset,
+    draft,
+    dirty,
+    saving,
+    saveError,
+    urlError,
+    setUrlError,
+    update,
+    toggleBoard,
+    send,
+    submit,
+    blocker,
+    leaveWithoutAsking,
+  };
+}
+
+/**
+ * The edit form for one asset. The `header` and the `actions` beside Delete
+ * are left to the caller; everything else is the same wherever it is used.
+ */
+export function AssetEditorForm({
+  editor,
+  boards,
+  allTags,
+  header,
+  actions,
+  onSubmit,
+  onTrashed,
+}: {
+  editor: AssetEditor;
+  boards: Board[];
+  allTags: Tag[];
+  header: React.ReactNode;
+  /** The buttons right of Delete. Include a `type="submit"` one. */
+  actions: React.ReactNode;
+  onSubmit: () => void;
+  onTrashed: () => void;
+}) {
+  const { asset, draft, update, urlError, setUrlError, saveError, blocker } = editor;
+  const ids = useId();
+  const [tagInput, setTagInput] = useState("");
+
+  function addTag(name: string) {
+    const tag = name.trim().toLowerCase();
+    if (tag && !draft.tags.includes(tag)) update({ tags: [...draft.tags, tag] });
+    setTagInput("");
+  }
+
+  const suggestions = allTags
+    .map((tag) => tag.name)
+    .filter((name) => !draft.tags.includes(name) && name.includes(tagInput.trim().toLowerCase()))
+    .slice(0, 6);
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+      className="flex min-h-full flex-col gap-5 px-6 pt-6 text-sm"
+    >
+      {header}
+
+      <div className="flex flex-col gap-4">
+        <div className="text-muted-foreground flex flex-wrap gap-2 font-mono text-xs">
+          {[
+            `${asset.width}×${asset.height}`,
+            asset.format.toUpperCase(),
+            asset.durationMs !== null && formatDuration(asset.durationMs),
+            formatBytes(asset.byteSize),
+          ]
+            .filter((v): v is string => typeof v === "string")
+            .map((val) => (
+              <div className="bg-muted rounded-md px-2 py-1" key={val}>
+                {val}
+              </div>
+            ))}
+        </div>
+
+        <Field>
+          <FieldLabel htmlFor={`${ids}-name`}>Name</FieldLabel>
+          <Input
+            id={`${ids}-name`}
+            placeholder={asset.sourcePageTitle || "Untitled"}
+            value={draft.title}
+            maxLength={200}
+            onChange={(event) => update({ title: event.target.value })}
+          />
+          {/* Says why the field looks empty but the asset still has a name. */}
+          {!asset.title && asset.sourcePageTitle && (
+            <FieldDescription>Falling back to the source page title.</FieldDescription>
+          )}
+        </Field>
+
+        <Field data-invalid={urlError !== null}>
+          <FieldLabel htmlFor={`${ids}-source`}>Source page</FieldLabel>
+          <div className="flex items-center gap-1.5">
+            <Input
+              id={`${ids}-source`}
+              type="url"
+              inputMode="url"
+              placeholder="https://…"
+              value={draft.sourcePageUrl}
+              aria-invalid={urlError !== null}
+              onChange={(event) => {
+                update({ sourcePageUrl: event.target.value });
+                setUrlError(null);
+              }}
+              onBlur={() => {
+                const next = draft.sourcePageUrl.trim();
+                if (next && !isHttpUrl(next)) setUrlError(URL_ERROR);
+              }}
+            />
+            {/* A plain anchor, not `Button`: Base UI forces role="button" onto a
+                rendered link. */}
+            {asset.sourcePageUrl && (
+              <a
+                href={asset.sourcePageUrl}
+                target="_blank"
+                rel="noreferrer"
+                title={`Open ${hostOf(asset.sourcePageUrl)}`}
+                className={buttonVariants({ variant: "ghost", size: "icon" })}
+              >
+                <ExternalLinkIcon className="size-4" />
+                <span className="sr-only">Open source page</span>
+              </a>
+            )}
+          </div>
+          {urlError && <FieldError>{urlError}</FieldError>}
+        </Field>
+      </div>
+
+      <Field>
+        <FieldLabel htmlFor={`${ids}-note`}>Note</FieldLabel>
+        <Textarea
+          id={`${ids}-note`}
+          placeholder="Add a note here…"
+          value={draft.note}
+          onChange={(event) => update({ note: event.target.value })}
+        />
+      </Field>
+
+      <FieldSet>
+        <FieldLegend variant="label">Boards</FieldLegend>
+        {boards.length === 0 && (
+          <FieldDescription>No boards yet — create one from the sidebar.</FieldDescription>
+        )}
+        <FieldGroup data-slot="checkbox-group">
+          {boards.map((board) => (
+            <label key={board.id} className="flex cursor-pointer items-center gap-2">
+              <Checkbox
+                checked={draft.boardIds.includes(board.id)}
+                onCheckedChange={() => editor.toggleBoard(board.id)}
+              />
+              <span>{board.name}</span>
+              {board.published && (
+                <Badge variant="outline" className="ml-auto text-xs">
+                  published
+                </Badge>
+              )}
+            </label>
+          ))}
+        </FieldGroup>
+      </FieldSet>
+
+      {TAGS_ENABLED && (
+        <Field>
+          <FieldLabel htmlFor={`${ids}-tag`}>Tags</FieldLabel>
+          {draft.tags.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {draft.tags.map((tag) => (
+                <Badge
+                  key={tag}
+                  variant="secondary"
+                  className="cursor-pointer"
+                  title="Remove tag"
+                  onClick={() => update({ tags: draft.tags.filter((t) => t !== tag) })}
+                >
+                  {tag} ×
+                </Badge>
+              ))}
+            </div>
+          )}
+          <Input
+            id={`${ids}-tag`}
+            placeholder="Add a tag…"
+            value={tagInput}
+            onChange={(event) => setTagInput(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter here adds the tag; it is not the Enter that saves.
+              if (event.key === "Enter") {
+                event.preventDefault();
+                addTag(tagInput);
+              }
+            }}
+          />
+          {suggestions.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {suggestions.map((name) => (
+                <Badge
+                  key={name}
+                  variant="outline"
+                  className="cursor-pointer"
+                  onClick={() => addTag(name)}
+                >
+                  + {name}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </Field>
+      )}
+
+      {/* Pinned to the bottom of the column however far it has scrolled, so
+          the way to keep an edit is never out of sight. */}
+      <div className="bg-popover sticky bottom-0 -mx-6 mt-auto flex flex-col gap-2 px-6 py-4">
+        {saveError && <FieldError>{saveError}</FieldError>}
+        <div className="flex justify-end gap-2">
+          {asset.deletedAt ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => editor.send({ intent: "restore" })}
+            >
+              <RotateCcwIcon /> Restore
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                editor.send({ intent: "trash" });
+                editor.leaveWithoutAsking();
+                onTrashed();
+              }}
+            >
+              <Trash2Icon /> Delete
+            </Button>
+          )}
+          <div className="grow" />
+          {actions}
+        </div>
+      </div>
+
+      <AlertDialog
+        open={blocker.state === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) blocker.reset?.();
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your edits to this asset haven't been saved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => blocker.proceed?.()}>
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </form>
+  );
+}
+
+const URL_ERROR = "Enter an http or https URL.";
+
+/** Everything the form edits, as the fields currently hold it. */
+type Draft = {
+  title: string;
+  sourcePageUrl: string;
+  note: string;
+  boardIds: string[];
+  tags: string[];
+};
+
+function draftOf(asset: ImageDetail): Draft {
+  return {
+    title: asset.title ?? "",
+    sourcePageUrl: asset.sourcePageUrl ?? "",
+    note: asset.note,
+    boardIds: asset.boardIds,
+    tags: asset.tags,
+  };
+}
+
+function sameDraft(a: Draft, b: Draft): boolean {
+  return (
+    a.title === b.title &&
+    a.sourcePageUrl === b.sourcePageUrl &&
+    a.note === b.note &&
+    sameMembers(a.boardIds, b.boardIds) &&
+    sameMembers(a.tags, b.tags)
+  );
+}
+
+function sameMembers(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((item) => b.includes(item));
+}
+
+/**
+ * Holds back any navigation that would take this asset's panel off screen while
+ * it has unsaved changes, so the panel can ask first: its own close button, the
+ * Details toggle, closing the viewer and Back are all navigations. Closing or
+ * reloading the tab gets the browser's own prompt instead.
+ *
+ * `leaveWithoutAsking` is for leaving on purpose, where the draft no longer
+ * matters: trashing the asset.
+ */
+function useUnsavedChangesGuard(assetId: string, dirty: boolean) {
+  const leaving = useRef(false);
+  const blocker = useBlocker(
+    ({ nextLocation }) =>
+      dirty &&
+      !leaving.current &&
+      new URLSearchParams(nextLocation.search).get(DETAIL_PARAM) !== assetId,
+  );
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  return {
+    blocker,
+    leaveWithoutAsking: () => {
+      leaving.current = true;
+    },
+  };
+}
+
+/** Mirrors the action's gate: only http and https are ever stored. */
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}

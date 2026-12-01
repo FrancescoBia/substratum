@@ -1,6 +1,6 @@
 # @repo/ui
 
-The design system: the theme, the shadcn primitives built on it, and `cn`.
+The design system: the theme and the shadcn primitives built on it.
 Consumed by both `apps/web` and `apps/extension`, which is why it isn't sitting
 in `apps/web` any more.
 
@@ -10,7 +10,6 @@ was a change of primitive library, not of look.
 
 ```
 src/components/   shadcn primitives, plus theme-provider
-src/lib/utils.ts  cn()
 src/styles/       globals.css — Tailwind, tokens, base layer
 ```
 
@@ -42,15 +41,13 @@ From here, where `components.json` and the pinned CLI both live:
 cd packages/ui && pnpm exec shadcn add tooltip
 ```
 
-Then fix two things the CLI leaves behind:
+Keep the `import { cn } from "cn"` the CLI writes. `cn` is shadcn's own
+class-merging package (a drop-in for `clsx` + `tailwind-merge`), already a
+dependency here and in `apps/web`, and what every component and the app import.
+There is no local `lib/utils`.
 
-- **The `cn` import.** Every component in the `base-nova` registry is published
-  with a literal `import { cn } from "cn"`, which the CLI does not rewrite
-  through the `utils` alias — and `cn` is a real, unrelated package on npm, so
-  it installs and typechecks rather than failing loudly. It should read
-  `@repo/ui/lib/utils`. The CLI also adds `cn` to `dependencies`; drop it.
-- **`"use client"`.** Some components ship with it. Nothing here is
-  server-rendered through RSC (`rsc: false`), so it goes.
+If the component ships with `"use client"`, remove it. Nothing here is
+server-rendered through RSC (`rsc: false`).
 
 Then `pnpm format`, since the registry's formatting is not ours.
 

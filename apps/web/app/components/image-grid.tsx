@@ -127,20 +127,22 @@ export function ImageGrid({
     return `${location.pathname}?${params}`;
   }
 
-  /** The viewer's Details control — a toggle, so this both opens and closes. */
+  /** The viewer's Details control, which opens the panel on this Image. */
   function detailsHref(id: string) {
     const params = new URLSearchParams(location.search);
-    if (params.get(DETAIL_PARAM) === id) params.delete(DETAIL_PARAM);
-    else params.set(DETAIL_PARAM, id);
-    const query = params.toString();
-    return `${location.pathname}${query ? `?${query}` : ""}`;
+    params.set(DETAIL_PARAM, id);
+    return `${location.pathname}?${params}`;
   }
 
   function closeDetails() {
     const params = new URLSearchParams(location.search);
     params.delete(DETAIL_PARAM);
+    morphFromTile(params.get(LIGHTBOX_PARAM));
     const query = params.toString();
-    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { preventScrollReset: true });
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, {
+      preventScrollReset: true,
+      viewTransition: true,
+    });
   }
 
   // The selection is loaded by the library layout, not per view, so the panel
@@ -258,6 +260,7 @@ export function ImageGrid({
         context={context}
         detailsHref={readOnly ? undefined : detailsHref}
         panel={panel}
+        onCloseDetails={closeDetails}
       />
     </section>
   );

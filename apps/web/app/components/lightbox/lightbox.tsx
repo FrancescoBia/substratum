@@ -1,7 +1,8 @@
 import { cn } from "cn";
-import { ArrowLeftIcon, ArrowRightIcon, InfoIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, FilePenIcon, InfoIcon, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useCallback, useEffect, useRef } from "react";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { DETAIL_PARAM } from "~/components/detail-panel";
 import { formatBytes, formatDuration } from "~/lib/media";
@@ -21,8 +22,15 @@ export type LightboxImage = {
   sourcePageUrl: string | null;
 };
 
-const CONTROL =
-  "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex items-center justify-center gap-1.5 rounded-full outline-none transition focus-visible:ring-2";
+/**
+ * The name the details column slides in and out under, in `app.css`. Toggling
+ * it is a view transition, so the open Image also wears the morph name for it
+ * and glides to its new size instead of cross-fading between the two.
+ */
+const PANEL_TRANSITION_NAME = "lightbox-panel";
+
+// const CONTROL =
+// "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex items-center justify-center gap-1.5 rounded-full outline-none transition focus-visible:ring-2";
 
 /**
  * The full-size viewer: one Image on a plain surface, above whatever grid opened
@@ -34,6 +42,7 @@ export function Lightbox({
   context,
   detailsHref,
   panel,
+  onCloseDetails,
 }: {
   images: LightboxImage[];
   /** Where the images are — a Board's name, `Stream` — shown top left. */
@@ -46,14 +55,31 @@ export function Lightbox({
    * focus trap, and the Image stays visible next to what edits it.
    */
   panel?: React.ReactNode;
+  /** Closes the panel, which is what Escape does while it is open. */
+  onCloseDetails?: () => void;
 }) {
-  const { index, image, step, close } = useLightboxNavigation(images);
+  // The panel edits one Image, so while it is open the viewer holds still on
+  // that one: no stepping, and no neighbours to step to.
+  const detailsOpen = panel != null;
+  const { index, image, step, close } = useLightboxNavigation(images, !detailsOpen);
+  const popupRef = useRef<HTMLDivElement>(null);
 
   return (
-    <DialogPrimitive.Root open={image !== null} onOpenChange={(open) => !open && close()}>
+    // While the panel is open it is the layer on top, so it has to be left
+    // before the viewer can be: Escape closes the panel rather than everything.
+    <DialogPrimitive.Root
+      open={image !== null}
+      onOpenChange={(open) => {
+        if (open) return;
+        if (detailsOpen) onCloseDetails?.();
+        else close();
+      }}
+    >
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="bg-background fixed inset-0 z-50 duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
+          ref={popupRef}
+          initialFocus={popupRef}
           // No `zoom-in`: that is a transform on an ancestor of the morphing
           // image, so the browser would capture the image's "after" frame at
           // 95% and snap it to full size when the transition ends. The expand
@@ -72,7 +98,7 @@ export function Lightbox({
                   index={index}
                   context={context}
                   detailsHref={detailsHref}
-                  detailsOpen={panel != null}
+                  detailsOpen={detailsOpen}
                   onStep={step}
                   onClose={close}
                 />
@@ -83,6 +109,7 @@ export function Lightbox({
               {panel && (
                 <aside
                   aria-label="Image details"
+                  style={{ viewTransitionName: PANEL_TRANSITION_NAME }}
                   className="bg-popover text-popover-foreground absolute inset-0 z-10 overflow-y-auto sm:relative sm:inset-auto sm:z-auto sm:w-105 sm:shrink-0 sm:border-l"
                 >
                   {panel}
@@ -100,7 +127,7 @@ export function Lightbox({
  * Which Image the URL has open, and the two ways to move from it: `step` along
  * the set with ← and →, and `close` back to the grid.
  */
-function useLightboxNavigation(images: LightboxImage[]) {
+function useLightboxNavigation(images: LightboxImage[], canStep: boolean) {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -147,8 +174,8 @@ function useLightboxNavigation(images: LightboxImage[]) {
       const next = images[to];
       intendedId.current = next.id;
 
-      // The panel follows the viewer: if it is open, it has to be open on the
-      // Image now on screen, not the one stepped away from.
+      // An open panel holds the viewer still, but one that has been asked for
+      // and is still loading does not yet, so it has to follow the step.
       const params = new URLSearchParams(location.search);
       params.set(LIGHTBOX_PARAM, next.id);
       if (params.has(DETAIL_PARAM)) params.set(DETAIL_PARAM, next.id);
@@ -161,8 +188,10 @@ function useLightboxNavigation(images: LightboxImage[]) {
     [images, location.pathname, location.search, navigate],
   );
 
+  // Off while stepping is: the arrow keys then belong to whatever has focus,
+  // such as the caret in one of the panel's fields.
   useEffect(() => {
-    if (index === -1) return;
+    if (index === -1 || !canStep) return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "ArrowLeft") {
         event.preventDefault();
@@ -180,7 +209,7 @@ function useLightboxNavigation(images: LightboxImage[]) {
     // where focus happens to be.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [index, step]);
+  }, [index, canStep, step]);
 
   return { index, image, step, close };
 }
@@ -204,51 +233,66 @@ function LightboxBody({
 }) {
   const image = images[index];
   const total = images.length;
+  const canStep = total > 1 && !detailsOpen;
+  // With the panel open it is the one describing the Image, and the one to
+  // leave first, so the viewer's captions and its way out both step aside. The
+  // rows they sit in stay, empty, so the Image keeps its place between them.
+  const captions = !detailsOpen;
 
   return (
     <>
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-3 pr-3 pl-4 text-sm sm:py-5 sm:pr-6 sm:pl-9">
-        <span className="text-muted-foreground truncate">{context}</span>
-        <span className="text-foreground max-w-[40vw] truncate text-center">{image.title}</span>
+      <div className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center gap-4 py-3 pr-3 pl-4 text-sm sm:py-5 sm:pr-6 sm:pl-9">
+        <span className="text-muted-foreground truncate">{captions && context}</span>
+        <span className="text-foreground max-w-[40vw] truncate text-center">
+          {captions && image.title}
+        </span>
 
         <div className="flex items-center justify-end gap-1">
-          {total > 1 && (
+          {captions && total > 1 && (
             <span className="text-muted-foreground mr-3 tabular-nums">
               {index + 1} / {total}
             </span>
           )}
-          {/* A toggle, not a way out: the panel opens beside the Image and this
-              closes it again. Never open on its own — the viewer is for looking,
-              and the Owner asks for the editing surface when they want it. */}
-          {detailsHref && (
+          {captions && detailsHref && (
             <Link
               to={detailsHref(image.id)}
               preventScrollReset
               replace
-              aria-pressed={detailsOpen}
-              className={cn(CONTROL, "h-9 px-3", detailsOpen && "bg-muted text-foreground")}
+              viewTransition
+              onClick={() => morphFromTile(image.id)}
+              className={buttonVariants({ variant: "ghost" })}
             >
-              <InfoIcon className="size-4" /> Details
+              <FilePenIcon /> Edit
             </Link>
           )}
-          <DialogPrimitive.Close className={cn(CONTROL, "bg-muted text-foreground size-9")}>
-            <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
+          {captions && (
+            <DialogPrimitive.Close
+              render={
+                <Button size="icon-lg" variant="secondary" className="rounded-full">
+                  <XIcon />
+                  <span className="sr-only">Close</span>
+                </Button>
+              }
+            />
+          )}
         </div>
       </div>
 
-      <Strip images={images} index={index} onStep={onStep} onClose={onClose} />
+      <Strip
+        images={images}
+        index={index}
+        showNeighbours={!detailsOpen}
+        onStep={onStep}
+        onClose={detailsOpen ? undefined : onClose}
+      />
 
       <div className="grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-4 px-3 py-3 sm:px-4 sm:py-5">
-        <div>
-          {total > 1 && <StepButton direction={-1} disabled={index === 0} onStep={onStep} />}
-        </div>
+        <div>{canStep && <StepButton direction={-1} disabled={index === 0} onStep={onStep} />}</div>
 
-        <ImageFacts image={image} />
+        <div>{captions && <ImageFacts image={image} />}</div>
 
         <div className="flex justify-end">
-          {total > 1 && <StepButton direction={1} disabled={index === total - 1} onStep={onStep} />}
+          {canStep && <StepButton direction={1} disabled={index === total - 1} onStep={onStep} />}
         </div>
       </div>
     </>
@@ -266,15 +310,17 @@ function StepButton({
 }) {
   const Icon = direction < 0 ? ArrowLeftIcon : ArrowRightIcon;
   return (
-    <button
+    <Button
       type="button"
-      className={cn(CONTROL, "size-9 disabled:pointer-events-none disabled:opacity-30")}
+      variant="secondary"
+      size="icon-lg"
+      className="rounded-full"
       disabled={disabled}
       onClick={() => onStep(direction)}
     >
-      <Icon className="size-4" />
+      <Icon />
       <span className="sr-only">{direction < 0 ? "Previous image" : "Next image"}</span>
-    </button>
+    </Button>
   );
 }
 

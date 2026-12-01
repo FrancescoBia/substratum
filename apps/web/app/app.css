@@ -23,8 +23,8 @@
  * and `ease-(--lightbox-ease)`. The curve decelerates hard, so the expand
  * arrives and settles rather than coasting to a stop.
  *
- * The `*` is honest rather than lazy: opening and closing the viewer are the
- * only view transitions this app runs.
+ * The `*` is honest rather than lazy: opening and closing the viewer, and its
+ * details panel, are the only view transitions this app runs.
  */
 :root {
   --lightbox-duration: 300ms;
@@ -185,6 +185,52 @@
   to {
     opacity: 0;
     transform: translateX(calc(var(--lightbox-side) * var(--lightbox-slide)));
+  }
+}
+
+/**
+ * The details column slides in from the right edge as the neighbours slide off
+ * theirs, all on one clock, and back out as they return. It slides as a solid
+ * sheet rather than fading too, since it is opaque and covers what is behind
+ * it either way. A reader who asked for less motion gets the fade instead.
+ *
+ * The neighbours come back on their usual delay above, so closing the panel
+ * makes room for the open image first and then lets the strip settle round it.
+ */
+:root {
+  --lightbox-panel-from-opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lightbox-panel-from-opacity: 0;
+  }
+}
+
+::view-transition-new(lightbox-panel),
+::view-transition-old(lightbox-panel) {
+  animation-duration: var(--lightbox-duration);
+  animation-timing-function: var(--lightbox-ease);
+  animation-fill-mode: both;
+}
+
+::view-transition-new(lightbox-panel) {
+  animation-name: lightbox-panel-in;
+}
+::view-transition-old(lightbox-panel) {
+  animation-name: lightbox-panel-out;
+}
+
+@keyframes lightbox-panel-in {
+  from {
+    opacity: var(--lightbox-panel-from-opacity);
+    transform: translateX(var(--lightbox-slide));
+  }
+}
+@keyframes lightbox-panel-out {
+  to {
+    opacity: var(--lightbox-panel-from-opacity);
+    transform: translateX(var(--lightbox-slide));
   }
 }
 

@@ -15,13 +15,21 @@ import { useStripSpring } from "./use-strip-spring";
 export function Strip({
   images,
   index,
+  showNeighbours,
   onStep,
   onClose,
 }: {
   images: LightboxImage[];
   index: number;
+  /**
+   * Off while the details panel is open. The neighbours unmount rather than
+   * hide, so the view transition that opens the panel slides them off screen
+   * as it goes, and back on when it closes. See `lightbox-prev` in `app.css`.
+   */
+  showNeighbours: boolean;
   onStep: (delta: number) => void;
-  onClose: () => void;
+  /** What a click on the surround does. Nothing, while the panel is open. */
+  onClose?: () => void;
 }) {
   // The tile hands the name over for exactly as long as its Image is the one on
   // screen here, so the two are never both wearing it. See `morphFromTile`.
@@ -70,7 +78,7 @@ export function Strip({
         className="relative min-h-0 flex-1 overflow-hidden [--gap:0.75rem] [--peek:1.5rem] @container-size sm:[--gap:2.5rem] sm:[--peek:3.5rem]"
         onClick={onClose}
       >
-        {stripWindow(index, images.length).map((slot) => {
+        {(showNeighbours ? stripWindow(index, images.length) : [index]).map((slot) => {
           const offset = slot - index;
           const image = images[slot];
           return (
@@ -157,7 +165,7 @@ function StripSlot({
         alt={isCurrent ? (image.title ?? "") : ""}
         aria-hidden={isCurrent ? undefined : true}
         data-current={isCurrent ? "" : undefined}
-        draggable={isCurrent}
+        draggable={false}
         // Slots mount mid-glide, as the strip brings them within reach.
         // Decoding them off to the side keeps that from holding up a frame; the
         // open one stays synchronous so the morph from the tile never captures

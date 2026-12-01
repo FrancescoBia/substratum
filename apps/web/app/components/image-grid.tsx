@@ -127,20 +127,22 @@ export function ImageGrid({
     return `${location.pathname}?${params}`;
   }
 
-  /** The viewer's Details control — a toggle, so this both opens and closes. */
+  /** The viewer's Details control, which opens the panel on this Image. */
   function detailsHref(id: string) {
     const params = new URLSearchParams(location.search);
-    if (params.get(DETAIL_PARAM) === id) params.delete(DETAIL_PARAM);
-    else params.set(DETAIL_PARAM, id);
-    const query = params.toString();
-    return `${location.pathname}${query ? `?${query}` : ""}`;
+    params.set(DETAIL_PARAM, id);
+    return `${location.pathname}?${params}`;
   }
 
   function closeDetails() {
     const params = new URLSearchParams(location.search);
     params.delete(DETAIL_PARAM);
+    morphFromTile(params.get(LIGHTBOX_PARAM));
     const query = params.toString();
-    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { preventScrollReset: true });
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, {
+      preventScrollReset: true,
+      viewTransition: true,
+    });
   }
 
   // The selection is loaded by the library layout, not per view, so the panel
@@ -166,7 +168,7 @@ export function ImageGrid({
   // because `container-type` also applies layout containment, which the flat
   // grid has no reason to take on.
   return (
-    <section className={layout === "mosaic" ? "@container" : undefined}>
+    <section className={cn("p-6 pt-8", layout === "mosaic" && "@container")}>
       <div
         ref={gridRef}
         data-layout={layout}
@@ -223,6 +225,7 @@ export function ImageGrid({
                 // The viewer looks this tile up by id on the way back, to check
                 // it is still somewhere the reader can see.
                 data-lightbox-tile={image.id}
+                draggable={false}
                 style={{ viewTransitionName: tileMorphName(image.id) }}
                 // In the mosaic the tile's height already *is* the image's
                 // proportions, so `object-cover` crops nothing — except on a tile
@@ -257,6 +260,7 @@ export function ImageGrid({
         context={context}
         detailsHref={readOnly ? undefined : detailsHref}
         panel={panel}
+        onCloseDetails={closeDetails}
       />
     </section>
   );
@@ -303,25 +307,25 @@ export function ViewHeader({
   title,
   subtitle,
   children,
+  border = false,
 }: {
   title: string;
   subtitle?: string;
   children?: React.ReactNode;
+  border?: boolean;
 }) {
   return (
-    <header className="flex flex-wrap items-baseline justify-between gap-4 pb-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && (
-          <p
-            className="text-muted-foreground text-xs mt-3.5 font-mono"
-            style={{ lineHeight: 1.55 }}
-          >
-            {subtitle}
-          </p>
-        )}
+    <header className="p-6 pb-0 h-19 flex flex-col justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-4">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        {children && <div className="flex items-center gap-2">{children}</div>}
       </div>
-      {children && <div className="flex items-center gap-2">{children}</div>}
+      <div className="flex gap-4 mt-3.5 items-center">
+        {subtitle && (
+          <p className="text-muted-foreground text-xs/[1.55] font-mono shrink-0">{subtitle}</p>
+        )}
+        {border && <div className="border-b flex-1" />}
+      </div>
     </header>
   );
 }

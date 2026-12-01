@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { createBoard, detailsPanel, openDetails, uploadFile, uploadImages, video } from "./helpers";
+import {
+  closeDetailsAndViewer,
+  createBoard,
+  detailsPanel,
+  openDetails,
+  saveDetails,
+  uploadFile,
+  uploadImages,
+  video,
+} from "./helpers";
 
 const SHOTS = "screenshots";
 
@@ -36,14 +45,14 @@ test("capture every view", async ({ page, request }) => {
   const panel = detailsPanel(page);
   await panel.waitFor();
   await panel.getByPlaceholder("Untitled").fill("Stairwell, Barbican");
-  await panel.getByPlaceholder("Untitled").blur();
-  await panel.getByPlaceholder("https://…").fill("https://example.com/barbican");
-  await panel.getByPlaceholder("https://…").blur();
+  await panel.getByPlaceholder("example.com/page").fill("https://example.com/barbican");
+  await saveDetails(page);
 
   await test.step.skip("Add a tag", async () => {
     await panel.getByPlaceholder("Add a tag…").fill("editorial");
     await panel.getByPlaceholder("Add a tag…").press("Enter");
     await panel.getByRole("checkbox").first().click();
+    await saveDetails(page);
     await page.waitForLoadState("networkidle");
     // The sheet slides and the scrim fades — the same settle the full-size shot
     // needs, or this catches a half-drawn panel.
@@ -53,8 +62,7 @@ test("capture every view", async ({ page, request }) => {
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/02-detail-panel.png` });
 
-  await page.keyboard.press("Escape");
-  await expect(viewer).toBeHidden(); // the overlay animates out — don't shoot through it
+  await closeDetailsAndViewer(page); // the overlay animates out — don't shoot through it
   await page.waitForLoadState("networkidle");
   await page.screenshot({ path: `${SHOTS}/03-stream-with-sidebar.png` });
 
@@ -78,8 +86,7 @@ test("capture every view", async ({ page, request }) => {
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/10-detail-panel-mobile.png` });
-  await page.keyboard.press("Escape");
-  await expect(viewer).toBeHidden();
+  await closeDetailsAndViewer(page);
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // Triage mode mid-queue.

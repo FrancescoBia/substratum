@@ -1,6 +1,6 @@
 import { Badge } from "@repo/ui/components/badge";
 import { Button, buttonVariants } from "@repo/ui/components/button";
-import { Kbd, KbdGroup } from "@repo/ui/components/kbd";
+import { Kbd } from "@repo/ui/components/kbd";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, redirect, useNavigate, useRouteLoaderData, useSearchParams } from "react-router";

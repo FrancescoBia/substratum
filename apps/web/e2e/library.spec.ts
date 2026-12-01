@@ -519,7 +519,10 @@ test.describe("Triage", () => {
   test("number keys file an image and the queue advances", async ({ page, request }) => {
     await uploadImages(request, 2);
     await createBoard(request, "Typography");
-    await page.goto("/triage");
+    // Through the sidebar, not `goto`: a client navigation is what reaches the
+    // loader's redirect as a data request.
+    await page.goto("/");
+    await page.getByRole("link", { name: /Triage/ }).click();
 
     await expect(page.getByText("1 of 2")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Triage" })).toBeVisible();
@@ -527,17 +530,19 @@ test.describe("Triage", () => {
     // in an effect, and a "1" sent before that is ignored.
     await expect(page.locator("html")).toHaveAttribute("data-triage-keys", "true");
 
-    // "1" toggles the first board without touching the mouse.
+    // "1" toggles the first board without touching the mouse, and Enter saves
+    // the draft and moves on.
     await page.keyboard.press("1");
     await expect(page.getByRole("checkbox").first()).toBeChecked();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("2 of 2")).toBeVisible();
 
     // Filing an image revalidates the loader, which shrinks its untriaged
-    // queue. Waiting for that to land first is what makes this a regression
-    // test for the queue being snapshotted rather than read live.
+    // queue. That it has landed and the cursor still reads "2 of 2" is what
+    // makes this a regression test for the queue being snapshotted.
     await expect(page.getByRole("link", { name: /Typography/ })).toContainText("1");
-
-    await page.keyboard.press("s");
     await expect(page.getByText("2 of 2")).toBeVisible();
+    await expect(page.getByRole("checkbox").first()).not.toBeChecked();
 
     await page.keyboard.press("s");
     await expect(page.getByRole("heading", { name: "End of the queue" })).toBeVisible();

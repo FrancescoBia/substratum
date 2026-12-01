@@ -32,9 +32,9 @@ import { formatBytes, formatDuration } from "~/lib/media";
 import { TAGS_ENABLED } from "~/lib/features";
 
 /**
- * The search param holding the asset whose details are open. Paired with
- * `LIGHTBOX_PARAM`: the panel only ever opens beside the full-size viewer, so
- * this is never set without that one.
+ * The search param holding the asset being edited: the detail panel beside the
+ * full-size viewer, or the current item in triage. The library layout loads its
+ * `ImageDetail` whichever view sets it.
  */
 export const DETAIL_PARAM = "image";
 
@@ -48,7 +48,7 @@ export type AssetEditor = ReturnType<typeof useAssetEditor>;
  * server in one "save" request. Use it in a component keyed by `asset.id`, so a
  * different asset never inherits the draft.
  */
-export function useAssetEditor(asset: ImageDetail) {
+export function useAssetEditor(asset: ImageDetail, { onSaved }: { onSaved?: () => void } = {}) {
   const edit = useFetcher();
   const save = useFetcher<typeof imageAction>();
   const saving = save.state !== "idle";
@@ -64,11 +64,17 @@ export function useAssetEditor(asset: ImageDetail) {
   // server's tidying (a trimmed name, a normalised tag) does not read as an
   // unsaved change. Unless the Owner kept typing while it was in flight.
   const submitted = useRef<Draft | null>(null);
+  const onSavedRef = useRef(onSaved);
+  useEffect(() => {
+    onSavedRef.current = onSaved;
+  });
   useEffect(() => {
     if (save.state !== "idle" || !submitted.current) return;
     const sent = submitted.current;
     submitted.current = null;
-    if (save.data?.ok) setDraft((current) => (sameDraft(current, sent) ? draftOf(asset) : current));
+    if (!save.data?.ok) return;
+    setDraft((current) => (sameDraft(current, sent) ? draftOf(asset) : current));
+    onSavedRef.current?.();
   }, [save.state, save.data, asset]);
 
   const { blocker, leaveWithoutAsking } = useUnsavedChangesGuard(asset.id, dirty);
@@ -443,13 +449,13 @@ function sameMembers(a: string[], b: string[]): boolean {
 }
 
 /**
- * Holds back any navigation that would take this asset's panel off screen while
- * it has unsaved changes, so the panel can ask first: its own close button, the
- * Details toggle, closing the viewer and Back are all navigations. Closing or
- * reloading the tab gets the browser's own prompt instead.
+ * Holds back any navigation that would take this asset's form off screen while
+ * it has unsaved changes, so the form can ask first: closing the panel or the
+ * viewer, skipping in triage, the sidebar and Back are all navigations. Closing
+ * or reloading the tab gets the browser's own prompt instead.
  *
  * `leaveWithoutAsking` is for leaving on purpose, where the draft no longer
- * matters: trashing the asset.
+ * matters: trashing the asset, or moving on once it has saved.
  */
 function useUnsavedChangesGuard(assetId: string, dirty: boolean) {
   const leaving = useRef(false);

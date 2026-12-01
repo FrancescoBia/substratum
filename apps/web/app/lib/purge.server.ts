@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lt } from "drizzle-orm";
 import { db, schema } from "~/db/index.server";
 import { trashPurgeIntervalMs, trashRetentionDays } from "./config.server";
-import { storage, storageKeys } from "./storage.server";
+import { isStorageMoving, storage, storageKeys } from "./storage.server";
 
 /**
  * Deletes Images that have sat in the Trash past the retention window — rows and
@@ -11,6 +11,9 @@ import { storage, storageKeys } from "./storage.server";
  * leftover file is invisible and gets swept up next time round.
  */
 export async function purgeExpiredTrash(now = Date.now()): Promise<number> {
+  // Deletions are refused until the restart, which runs a sweep of its own.
+  if (isStorageMoving()) return 0;
+
   const cutoff = now - trashRetentionDays * 24 * 60 * 60 * 1000;
 
   const expired = await db

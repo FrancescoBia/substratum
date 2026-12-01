@@ -56,6 +56,9 @@ const REFUSALS = new Set([
   "InvalidMarker",
 ]);
 
+/** S3 codes for a bucket that couldn't answer in time, carried by a 4xx all the same. */
+const TRANSIENT_CODES = new Set(["RequestTimeout", "RequestTimeoutException"]);
+
 /**
  * Sorts a failed bucket call into one that said no and one that couldn't answer.
  * By code as well as status: a batch delete reports a per-key denial inside a
@@ -72,7 +75,9 @@ export function classifyBucketError(error: unknown): {
     message?: unknown;
   };
   if (typeof status === "number" && typeof code === "string") {
-    const transient = !REFUSALS.has(code) && (status === 429 || status >= 500);
+    const transient =
+      !REFUSALS.has(code) &&
+      (TRANSIENT_CODES.has(code) || status === 408 || status === 429 || status >= 500);
     return { kind: transient ? "unreachable" : "rejected", detail: `${code}: ${String(message)}` };
   }
   return { kind: "unreachable", detail: error instanceof Error ? error.message : String(error) };

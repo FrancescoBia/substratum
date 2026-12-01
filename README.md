@@ -179,8 +179,10 @@ never the app. Now give the app the same values, wherever it reads them — see
 docker compose up -d
 ```
 
-It starts only if the bucket is the one the library was recorded in, so a
-running app is proof the switch happened.
+It starts only if the bucket is the one the library was recorded in. If the
+bucket can't be reached at that moment it starts anyway, logging
+`[storage] Couldn't reach the bucket to check it`, so look at the log after
+restarting: without that line, a running app is proof the switch happened.
 
 Outside Docker it's the same: `pnpm migrate:storage` with the variables set for
 that command, then set them for the app too and restart it.
@@ -188,7 +190,11 @@ that command, then set them for the app too and restart it.
 It copies rather than moves: the source is left exactly as it was, so the images
 on disk stay as your fallback. An interrupted copy is finished by running it
 again. Anything already at the target is skipped rather than compared — safe
-because stored images never change once saved.
+because stored images never change once saved. An image you delete permanently
+while the first copy runs may already have been copied, and its files then stay
+in the target until you clear them by hand. If one is deleted just as the switch
+happens, the last copy can report it as missing; running the command again
+finishes the job.
 
 The first time this version starts, it works out where an existing library is
 and records it: on disk if no bucket is configured, or in the bucket if your

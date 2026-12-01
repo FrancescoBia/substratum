@@ -194,6 +194,13 @@ describe("bucket errors", () => {
     expect(classifyBucketError(new TypeError("fetch failed")).kind).toBe("unreachable");
   });
 
+  test("a timeout is a bucket that couldn't answer, though S3 sends it as a 4xx", () => {
+    expect(classifyBucketError(new S3Error(400, "RequestTimeout", "timed out")).kind).toBe(
+      "unreachable",
+    );
+    expect(classifyBucketError(new S3Error(408, "408", "timed out")).kind).toBe("unreachable");
+  });
+
   test("a refusal is a refusal whatever status carried it", () => {
     expect(classifyBucketError(new S3Error(403, "AccessDenied", "denied")).kind).toBe("rejected");
     expect(classifyBucketError(new S3Error(404, "NoSuchBucket", "missing")).kind).toBe("rejected");

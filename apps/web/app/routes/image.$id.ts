@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { requireOwnerSession } from "~/auth/session.server";
 import { db, schema } from "~/db/index.server";
 import { normalizeTag, pruneOrphanTags, resolveTagId } from "~/lib/library.server";
-import { storage, storageKeys } from "~/lib/storage.server";
+import { storage, storageKeys, StorageMoving } from "~/lib/storage.server";
 import type { Route } from "./+types/image.$id";
 
 /**
@@ -119,6 +119,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       try {
         await storage.deletePrefix(storageKeys.prefix(imageId));
       } catch (error) {
+        if (error instanceof StorageMoving) return { ok: false, error: error.message };
         console.error(`[purge] could not remove image ${imageId}:`, error);
         return { ok: false, error: "Couldn't delete the stored image. Try again." };
       }

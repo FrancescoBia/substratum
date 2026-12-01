@@ -268,7 +268,8 @@ async function commit(
     if (failed) throw failed.reason;
   } catch (error) {
     // Once the library has moved, deletes are refused too, so whatever did land
-    // stays in the old place, where nothing refers to it.
+    // is left with nothing referring to it: in the old place, and in the new one
+    // too where it landed before the switch and the final pass copied it.
     if (!(error instanceof StorageMoving)) await discardStoredBytes(id);
     return {
       ok: false,

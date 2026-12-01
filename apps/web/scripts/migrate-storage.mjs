@@ -97,7 +97,9 @@ if (recordOnly) {
   process.exit(0);
 }
 
-if ((await copyMissing()) === "failed") process.exit(1);
+const firstPass = await copyMissing({ ask: true });
+if (firstPass === "failed") process.exit(1);
+if (firstPass === "cancelled") process.exit(0);
 
 if (recorded.backend === to) {
   console.log(`\nThe library is already recorded as in ${label[to]}.${restartAdvice()}`);
@@ -120,7 +122,7 @@ await claim();
 console.log(`Switched. The library is recorded as in ${label[to]}.\n`);
 
 console.log("Copying anything saved during the first pass…");
-if ((await copyMissing()) === "failed") {
+if ((await copyMissing({ ask: false })) === "failed") {
   console.error("The switch is recorded, so re-running this copies only what's still missing.");
   process.exit(1);
 }
@@ -171,14 +173,20 @@ function readRecorded() {
  * images never get copied into or out of another instance's bucket.
  */
 async function checkMarker() {
+  // Recording the library as on disk writes nothing to the bucket.
+  if (recordOnly && to === "disk") return;
   const marker = await readLibraryMarker(s3Config);
   if (marker === recorded.instanceId) return;
 
   if (marker === null) {
-    if (!wasRecorded || recorded.backend === "disk" || recordOnly) return;
+    if (!wasRecorded || recordOnly) return;
+    if (recorded.backend === "disk" && to === "bucket") return;
     console.error(
-      `${label.bucket} has no Substratum marker, but the library is recorded as in a bucket.\n` +
-        "This isn't the bucket the library is in: check S3_BUCKET and S3_PREFIX.",
+      recorded.backend === "disk"
+        ? `${label.bucket} has no Substratum marker, and the library is recorded as on local disk,\n` +
+            "so there's nothing of this library's in it to copy back. Check S3_BUCKET and S3_PREFIX."
+        : `${label.bucket} has no Substratum marker, but the library is recorded as in a bucket.\n` +
+            "This isn't the bucket the library is in: check S3_BUCKET and S3_PREFIX.",
     );
     process.exit(1);
   }
@@ -220,8 +228,12 @@ function restartAdvice() {
   return `\nNow ${settings} and restart it. ${label[from]} is untouched.`;
 }
 
-/** Copies every key the source has and the target lacks. */
-async function copyMissing() {
+/**
+ * Copies every key the source has and the target lacks. `ask` confirms first;
+ * the pass after the switch doesn't, since stopping there would leave uploads
+ * paused with files still missing.
+ */
+async function copyMissing({ ask }) {
   const [sourceKeys, targetKeys] = await Promise.all([keysIn(from), keysIn(to)]);
   const alreadyThere = new Set(targetKeys);
   const keys = sourceKeys.filter((key) => !alreadyThere.has(key));
@@ -241,6 +253,11 @@ async function copyMissing() {
   const skipped = sourceKeys.length - keys.length;
   if (skipped > 0) console.log(`Skipping ${skipped} already there.`);
   console.log("Nothing at the source is deleted or changed.\n");
+
+  if (ask && !assumeYes && !(await confirm("Copy now?"))) {
+    console.log("Cancelled. Nothing was copied.");
+    return "cancelled";
+  }
 
   if (to === "disk") {
     // Anything here is left over from an interrupted run and was never renamed

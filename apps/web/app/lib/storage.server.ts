@@ -253,9 +253,14 @@ export class StorageMoving extends Error {
   }
 }
 
-function assertWritable(): void {
+/** True from the migration's switch until the app restarts with the new settings. */
+export function isStorageMoving(): boolean {
   const recorded = readRecordedLocation(db.$client);
-  if (recorded && recorded.backend !== storageBackend) throw new StorageMoving();
+  return recorded !== null && recorded.backend !== storageBackend;
+}
+
+function assertWritable(): void {
+  if (isStorageMoving()) throw new StorageMoving();
 }
 
 /** Every write goes through here, so this is the one place the guard needs to be. */

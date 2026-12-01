@@ -346,7 +346,7 @@ export function AssetEditorForm({
                 onTrashed();
               }}
             >
-              <Trash2Icon /> Delete
+              <Trash2Icon /> Move to Trash
             </Button>
           )}
           <div className="grow" />

@@ -183,12 +183,12 @@ export async function resetLibrary(request: APIRequestContext) {
 
 /**
  * Opens an Image's detail panel, which now lives inside the full-size viewer:
- * the tile opens the viewer, and its Details control turns the panel on beside
+ * the tile opens the viewer, and its Edit control turns the panel on beside
  * the Image. There is no way to the panel from the grid any more.
  */
 export async function openDetails(page: Page, nth = 0) {
   await openViewer(page, nth);
-  await page.getByRole("link", { name: "Details" }).click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
   await expect(detailsPanel(page)).toBeVisible();
 }
 

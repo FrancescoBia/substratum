@@ -47,7 +47,7 @@ export function Lightbox({
   images: LightboxImage[];
   /** Where the images are — a Board's name, `Stream` — shown top left. */
   context?: string;
-  /** When set, a "Details" control appears — the Owner's way to the panel. */
+  /** When set, an "Edit" control appears — the Owner's way to the panel. */
   detailsHref?: (id: string) => string;
   /**
    * The details column, when the Owner has asked for it. Rendered inside this

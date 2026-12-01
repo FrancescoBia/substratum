@@ -87,7 +87,7 @@ test("a visitor gets no way into the Owner's details", async ({ browser, request
     await page.goto(`/board/${slug}`);
     await page.locator("main a").first().click();
     await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Details" })).toBeHidden();
+    await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeHidden();
   });
 });
 

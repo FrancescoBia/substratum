@@ -171,7 +171,7 @@ test.describe("Detail panel", () => {
     // Looking is not editing: opening the viewer brings no panel with it.
     await expect(page).not.toHaveURL(/image=/);
     const viewer = page.getByRole("dialog");
-    const details = viewer.getByRole("link", { name: "Details" });
+    const details = viewer.getByRole("link", { name: "Edit", exact: true });
     await expect(viewer.getByText("1 / 2")).toBeVisible();
     const facts = viewer.locator("p", { hasText: "PNG" });
     await expect(facts).toBeVisible();
@@ -180,7 +180,7 @@ test.describe("Detail panel", () => {
     await expect(page).toHaveURL(/image=/);
     await expect(detailsPanel(page)).toBeVisible();
 
-    // The panel describes the Image now, so the viewer's captions, the Details
+    // The panel describes the Image now, so the viewer's captions, the Edit
     // control and the viewer's own close all go.
     await expect(details).toBeHidden();
     await expect(viewer.getByText("1 / 2")).toBeHidden();
@@ -234,7 +234,7 @@ test.describe("Detail panel", () => {
     await panel.getByRole("button", { name: "Cancel" }).click();
     await confirm.getByRole("button", { name: "Discard" }).click();
     await expect(page).not.toHaveURL(/image=/);
-    await page.getByRole("link", { name: "Details" }).click();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
     await expect(detailsPanel(page).getByPlaceholder("Untitled")).toHaveValue("");
   });
 

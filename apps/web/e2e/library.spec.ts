@@ -383,6 +383,30 @@ test.describe("Detail panel", () => {
     await expect(page.locator("main img")).toHaveCount(1);
   });
 
+  test("number keys tick boards, and need Alt while typing", async ({ page, request }) => {
+    await uploadImages(request, 1);
+    await createBoard(request, "Dark UI");
+    await page.goto("/");
+
+    await openDetails(page);
+    const panel = detailsPanel(page);
+    const darkUi = panel.getByRole("checkbox").first();
+    const hint = panel.locator("[data-slot=kbd-group]").first();
+
+    await expect(hint).toHaveText("1");
+    await page.keyboard.press("1");
+    await expect(darkUi).toBeChecked();
+
+    const note = panel.getByLabel("Note");
+    await note.fill("1");
+    await expect(darkUi).toBeChecked();
+    await expect(hint).toHaveText(/^(⌥|Alt)1$/);
+
+    await note.press("Alt+Digit1");
+    await expect(darkUi).not.toBeChecked();
+    await expect(note).toHaveValue("1");
+  });
+
   test("trashing removes it from the Stream and it can be restored", async ({ page, request }) => {
     await uploadImages(request, 2);
     await page.goto("/");

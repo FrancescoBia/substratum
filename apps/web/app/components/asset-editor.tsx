@@ -21,6 +21,7 @@ import {
   FieldSet,
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { Kbd, KbdGroup } from "@repo/ui/components/kbd";
 import { Textarea } from "@repo/ui/components/textarea";
 import { ExternalLinkIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -148,6 +149,25 @@ export function AssetEditorForm({
 }) {
   const { asset, draft, update, urlError, setUrlError, saveError, blocker } = editor;
   const ids = useId();
+  const typing = useTextEntryFocus();
+
+  // 1–9 tick the first nine boards; with Option/Alt they work from inside a
+  // text field too. Capture, like the lightbox's arrow keys, so the dialog the
+  // detail panel sits in cannot swallow them first.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey) return;
+      if (blocker.state === "blocked") return;
+      if (!event.altKey && isTextEntry(document.activeElement)) return;
+      const digit = boardDigit(event);
+      if (digit === null || digit > Math.min(boards.length, 9)) return;
+      event.preventDefault();
+      editor.toggleBoard(boards[digit - 1].id);
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   const [tagInput, setTagInput] = useState("");
 
   function addTag(name: string) {
@@ -256,18 +276,26 @@ export function AssetEditorForm({
           <FieldDescription>No boards yet — create one from the sidebar.</FieldDescription>
         )}
         <FieldGroup data-slot="checkbox-group">
-          {boards.map((board) => (
+          {boards.map((board, index) => (
             <label key={board.id} className="flex cursor-pointer items-center gap-2">
               <Checkbox
                 checked={draft.boardIds.includes(board.id)}
                 onCheckedChange={() => editor.toggleBoard(board.id)}
               />
               <span>{board.name}</span>
-              {board.published && (
-                <Badge variant="outline" className="ml-auto text-xs">
-                  published
-                </Badge>
-              )}
+              <span className="ml-auto flex items-center gap-2">
+                {board.published && (
+                  <Badge variant="outline" className="text-xs">
+                    published
+                  </Badge>
+                )}
+                {index < 9 && (
+                  <KbdGroup>
+                    {typing && <Kbd>{altKeyLabel()}</Kbd>}
+                    <Kbd>{index + 1}</Kbd>
+                  </KbdGroup>
+                )}
+              </span>
             </label>
           ))}
         </FieldGroup>
@@ -445,6 +473,48 @@ function useUnsavedChangesGuard(assetId: string, dirty: boolean) {
       leaving.current = true;
     },
   };
+}
+
+/**
+ * The 1–9 a key press means. With Option held a Mac types `¡`, `™`… instead,
+ * so a modified press goes by the physical key rather than the character.
+ */
+function boardDigit(event: KeyboardEvent): number | null {
+  const match = event.altKey ? /^Digit([1-9])$/.exec(event.code) : /^[1-9]$/.exec(event.key);
+  return match ? Number(match[1] ?? match[0]) : null;
+}
+
+/**
+ * Whether a text field has focus, which is when the board hints have to name
+ * the modifier. False on the server and on hydration, so the hint can only
+ * change once the page is interactive.
+ */
+function useTextEntryFocus() {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const sync = () => setTyping(isTextEntry(document.activeElement));
+    sync();
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", sync);
+    return () => {
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", sync);
+    };
+  }, []);
+  return typing;
+}
+
+function altKeyLabel() {
+  return /Mac|iPhone|iPad/.test(navigator.platform) ? "⌥" : "Alt";
+}
+
+function isTextEntry(element: Element | null): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  );
 }
 
 /** Mirrors the action's gate: only http and https are ever stored. */

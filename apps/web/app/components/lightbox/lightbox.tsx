@@ -62,6 +62,7 @@ export function Lightbox({
   // that one: no stepping, and no neighbours to step to.
   const detailsOpen = panel != null;
   const { index, image, step, close } = useLightboxNavigation(images, !detailsOpen);
+  const popupRef = useRef<HTMLDivElement>(null);
 
   return (
     // While the panel is open it is the layer on top, so it has to be left
@@ -77,6 +78,8 @@ export function Lightbox({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="bg-background fixed inset-0 z-50 duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
+          ref={popupRef}
+          initialFocus={popupRef}
           // No `zoom-in`: that is a transform on an ancestor of the morphing
           // image, so the browser would capture the image's "after" frame at
           // 95% and snap it to full size when the transition ends. The expand

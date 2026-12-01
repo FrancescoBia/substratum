@@ -23,7 +23,7 @@ import {
 import { Input } from "@repo/ui/components/input";
 import { Kbd, KbdGroup } from "@repo/ui/components/kbd";
 import { Textarea } from "@repo/ui/components/textarea";
-import { ExternalLinkIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { ExternalLinkIcon, GlobeIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useBlocker, useFetcher } from "react-router";
 import type { ImageDetail } from "~/lib/library.server";
@@ -307,11 +307,7 @@ export function AssetEditorForm({
               />
               <span>{board.name}</span>
               <span className="ml-auto flex items-center gap-2">
-                {board.published && (
-                  <Badge variant="outline" className="text-xs">
-                    published
-                  </Badge>
-                )}
+                {board.published && <GlobeIcon className="size-icon" />}
                 {index < 9 && (
                   <KbdGroup>
                     {typing && <Kbd>{altKeyLabel()}</Kbd>}

@@ -65,7 +65,7 @@ export default function BoardView({ loaderData }: Route.ComponentProps) {
   const publicUrl = board.slug ? `${instanceUrl}/board/${board.slug}` : null;
 
   return (
-    <div className="p-6">
+    <div>
       <ViewHeader title={board.name} subtitle={countLabel(images)}>
         <LayoutButton layout={layout} onLayoutChange={setLayout} />
         <PublishPopover boardId={board.id} published={board.published} publicUrl={publicUrl} />

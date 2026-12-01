@@ -161,7 +161,7 @@ export function AssetEditorForm({
   editor: AssetEditor;
   boards: Board[];
   allTags: Tag[];
-  header: React.ReactNode;
+  header?: React.ReactNode;
   /** The buttons right of Delete. Include a `type="submit"` one. */
   actions: React.ReactNode;
   onSubmit: () => void;

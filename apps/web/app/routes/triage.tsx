@@ -11,6 +11,7 @@ import { listUntriaged, type ImageDetail } from "~/lib/library.server";
 import { countLabel } from "~/lib/media";
 import type { loader as libraryLoader } from "~/routes/library";
 import type { Route } from "./+types/triage";
+import { ViewHeader } from "~/components/image-grid";
 
 /** Set instead of `?image=` once the queue has been walked to the end. */
 const DONE_PARAM = "done";
@@ -112,18 +113,17 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b px-6 py-4">
-        <h1 className="text-xl font-semibold tracking-tight">Triage</h1>
-        <Badge variant="secondary">
+      <ViewHeader title="Triage" border>
+        <span className="text-muted-foreground mr-3 tabular-nums text-xs">
           {cursor + 1} of {total}
-        </Badge>
+        </span>
         <span className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs font-mono">
           <Kbd>↵</Kbd> save & next · <Kbd>S</Kbd> skip
         </span>
-      </header>
+      </ViewHeader>
 
       <div className="grid min-h-0 flex-1 md:grid-cols-[1fr_360px]">
-        <div className="bg-muted/40 flex items-center justify-center overflow-hidden p-6">
+        <div className="flex items-center justify-center overflow-hidden p-6">
           {current.kind === "video" ? (
             <video
               key={current.id}
@@ -234,7 +234,6 @@ function TriageEditor({
       allTags={allTags}
       onSubmit={saveAndNext}
       onTrashed={onNext}
-      header={<h2 className="text-foreground text-base font-medium">File Asset</h2>}
       actions={
         <>
           <Button type="button" variant="ghost" onClick={onNext}>

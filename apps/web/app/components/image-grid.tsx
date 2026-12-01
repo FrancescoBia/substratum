@@ -168,7 +168,7 @@ export function ImageGrid({
   // because `container-type` also applies layout containment, which the flat
   // grid has no reason to take on.
   return (
-    <section className={layout === "mosaic" ? "@container" : undefined}>
+    <section className={cn("p-6 pt-8", layout === "mosaic" && "@container")}>
       <div
         ref={gridRef}
         data-layout={layout}
@@ -307,25 +307,25 @@ export function ViewHeader({
   title,
   subtitle,
   children,
+  border = false,
 }: {
   title: string;
   subtitle?: string;
   children?: React.ReactNode;
+  border?: boolean;
 }) {
   return (
-    <header className="flex flex-wrap items-baseline justify-between gap-4 pb-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && (
-          <p
-            className="text-muted-foreground text-xs mt-3.5 font-mono"
-            style={{ lineHeight: 1.55 }}
-          >
-            {subtitle}
-          </p>
-        )}
+    <header className="p-6 pb-0 h-19 flex flex-col justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-4">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        {children && <div className="flex items-center gap-2">{children}</div>}
       </div>
-      {children && <div className="flex items-center gap-2">{children}</div>}
+      <div className="flex gap-4 mt-3.5 items-center">
+        {subtitle && (
+          <p className="text-muted-foreground text-xs/[1.55] font-mono shrink-0">{subtitle}</p>
+        )}
+        {border && <div className="border-b flex-1" />}
+      </div>
     </header>
   );
 }

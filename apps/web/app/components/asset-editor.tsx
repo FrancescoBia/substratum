@@ -47,6 +47,9 @@ export type AssetEditor = ReturnType<typeof useAssetEditor>;
  * The draft behind `AssetEditorForm`. Edits collect locally and reach the
  * server in one "save" request. Use it in a component keyed by `asset.id`, so a
  * different asset never inherits the draft.
+ *
+ * While a save is pending the draft is frozen: every edit is ignored, so what
+ * lands is exactly what was sent. `onSaved` runs once it has landed.
  */
 export function useAssetEditor(asset: ImageDetail, { onSaved }: { onSaved?: () => void } = {}) {
   const edit = useFetcher();
@@ -59,31 +62,41 @@ export function useAssetEditor(asset: ImageDetail, { onSaved }: { onSaved?: () =
   const [urlError, setUrlError] = useState<string | null>(null);
   const saveError = save.state === "idle" && save.data?.ok === false ? save.data.error : null;
 
-  // The draft as it was sent. Once the save has landed and the loader has
-  // brought back what was stored, the draft starts again from that, so the
-  // server's tidying (a trimmed name, a normalised tag) does not read as an
-  // unsaved change. Unless the Owner kept typing while it was in flight.
-  const submitted = useRef<Draft | null>(null);
+  // The draft as it was sent, then `inFlight` once the fetcher has left "idle".
+  // Until then an "idle" means the save has not started yet, and reading it as
+  // landed would end the save before it began.
+  const submitted = useRef<{ draft: Draft; inFlight: boolean } | null>(null);
   const onSavedRef = useRef(onSaved);
   useEffect(() => {
     onSavedRef.current = onSaved;
   });
+  // Once the save has landed and the loader has brought back what was stored,
+  // the draft starts again from that, so the server's tidying (a trimmed name,
+  // a normalised tag) does not read as an unsaved change.
   useEffect(() => {
-    if (save.state !== "idle" || !submitted.current) return;
-    const sent = submitted.current;
+    const pending = submitted.current;
+    if (!pending) return;
+    if (save.state !== "idle") {
+      pending.inFlight = true;
+      return;
+    }
+    if (!pending.inFlight) return;
     submitted.current = null;
-    if (!save.data?.ok) return;
-    setDraft((current) => (sameDraft(current, sent) ? draftOf(asset) : current));
-    onSavedRef.current?.();
+    if (save.data?.ok) {
+      setDraft((current) => (sameDraft(current, pending.draft) ? draftOf(asset) : current));
+      onSavedRef.current?.();
+    }
   }, [save.state, save.data, asset]);
 
   const { blocker, leaveWithoutAsking } = useUnsavedChangesGuard(asset.id, dirty);
 
   function update(fields: Partial<Draft>) {
+    if (saving) return;
     setDraft((current) => ({ ...current, ...fields }));
   }
 
   function toggleBoard(boardId: string) {
+    if (saving) return;
     setDraft((current) => ({
       ...current,
       boardIds: current.boardIds.includes(boardId)
@@ -103,7 +116,7 @@ export function useAssetEditor(asset: ImageDetail, { onSaved }: { onSaved?: () =
       setUrlError(URL_ERROR);
       return;
     }
-    submitted.current = draft;
+    submitted.current = { draft, inFlight: false };
     const form = new FormData();
     form.set("intent", "save");
     form.set("title", draft.title);
@@ -153,7 +166,7 @@ export function AssetEditorForm({
   onSubmit: () => void;
   onTrashed: () => void;
 }) {
-  const { asset, draft, update, urlError, setUrlError, saveError, blocker } = editor;
+  const { asset, draft, update, urlError, setUrlError, saveError, blocker, saving } = editor;
   const ids = useId();
   const typing = useTextEntryFocus();
 
@@ -216,6 +229,7 @@ export function AssetEditorForm({
         <Field>
           <FieldLabel htmlFor={`${ids}-name`}>Name</FieldLabel>
           <Input
+            disabled={saving}
             id={`${ids}-name`}
             placeholder={asset.sourcePageTitle || "Untitled"}
             value={draft.title}
@@ -232,6 +246,7 @@ export function AssetEditorForm({
           <FieldLabel htmlFor={`${ids}-source`}>Source page</FieldLabel>
           <div className="flex items-center gap-1.5">
             <Input
+              disabled={saving}
               id={`${ids}-source`}
               type="url"
               inputMode="url"
@@ -269,6 +284,7 @@ export function AssetEditorForm({
       <Field>
         <FieldLabel htmlFor={`${ids}-note`}>Note</FieldLabel>
         <Textarea
+          disabled={saving}
           id={`${ids}-note`}
           placeholder="Add a note here…"
           value={draft.note}
@@ -285,6 +301,7 @@ export function AssetEditorForm({
           {boards.map((board, index) => (
             <label key={board.id} className="flex cursor-pointer items-center gap-2">
               <Checkbox
+                disabled={saving}
                 checked={draft.boardIds.includes(board.id)}
                 onCheckedChange={() => editor.toggleBoard(board.id)}
               />
@@ -326,6 +343,7 @@ export function AssetEditorForm({
             </div>
           )}
           <Input
+            disabled={saving}
             id={`${ids}-tag`}
             placeholder="Add a tag…"
             value={tagInput}

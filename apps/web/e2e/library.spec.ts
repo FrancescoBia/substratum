@@ -550,6 +550,36 @@ test.describe("Triage", () => {
     await page.goto("/");
     await expect(page.getByRole("link", { name: /Typography/ })).toContainText("1");
   });
+
+  test("the form is frozen while a save is pending", async ({ page, request }) => {
+    await uploadImages(request, 2);
+    await createBoard(request, "Alpha");
+    await createBoard(request, "Beta");
+    // Slow enough to press a key while the save is in flight.
+    await page.route(/\/image\/[^/]+$/, async (route) => {
+      if (route.request().method() === "POST") await new Promise((done) => setTimeout(done, 800));
+      await route.continue();
+    });
+    await page.goto("/triage");
+    await expect(page.locator("html")).toHaveAttribute("data-triage-keys", "true");
+
+    const boxes = page.getByRole("checkbox");
+    await page.keyboard.press("1");
+    await page.keyboard.press("Enter");
+    await expect(boxes.first()).toBeDisabled();
+    await page.keyboard.press("2");
+    // Long enough for a tick from "2" to have rendered before it is ruled out:
+    // there is no event to wait on when the right outcome is that nothing moves.
+    // Read once rather than `not.toBeChecked()`, which would retry until the
+    // next image's unticked box satisfied it.
+    await page.waitForTimeout(150);
+    expect(await boxes.nth(1).isChecked()).toBe(false);
+
+    // Only what was sent is saved, and triage moves on once it has landed.
+    await expect(page.getByText("2 of 2")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Alpha/ })).toContainText("1");
+    await expect(page.getByRole("link", { name: /Beta/ })).not.toContainText("1");
+  });
 });
 
 test.describe("Boards", () => {

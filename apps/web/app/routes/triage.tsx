@@ -149,6 +149,7 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
               srcSet={fullSizeSrcSet(current)}
               sizes="100vw"
               alt=""
+              draggable={false}
               className="max-h-full max-w-full rounded-lg object-contain shadow-lg"
             />
           )}

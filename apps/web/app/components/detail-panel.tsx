@@ -79,6 +79,7 @@ export function DetailPanelBody({
               <img
                 src={`/img/${image.id}/medium`}
                 alt={image.displayTitle ?? ""}
+                draggable={false}
                 className="bg-muted max-h-48 w-full rounded-lg object-contain"
               />
             </a>

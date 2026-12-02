@@ -92,19 +92,29 @@ The image list should show `linux/amd64` and `linux/arm64`, and the release shou
 
 Skip this for a pre-release: the store can't tell `v1.2.0-rc.1` from `v1.2.0`, and the workflow refuses it.
 
-Check whether the extension changed since it was last submitted. The last submitted tag is in the title of the newest successful run that isn't a dry run:
+Decide whether the extension needs a new store submission, and tell the developer either way.
+
+The version live on the store comes from Chrome's public update check (no credentials; the ID is the listing's, in the extension README). It shows what's published, not what's still in review, so also check `gh run list --workflow publish-extension.yml --limit 3` for a submission in flight:
 
 ```bash
-gh run list --workflow publish-extension.yml --status success --json displayTitle --jq '[.[] | select(.displayTitle | contains("dry run") | not)][0].displayTitle'
+curl -s "https://clients2.google.com/service/update2/crx?response=updatecheck&prodversion=140.0&acceptformat=crx3&x=id%3Dddccplpcigefckbilighclpnaacpaodn%26uc" | grep -o 'version="[^"]*"/>'
 ```
 
-If there's none, nothing has been submitted yet, and the first submission is done by hand (see the extension README). Otherwise:
+The last submitted tag is `v` plus that version. If the request fails or returns no version, ask the developer which tag was last submitted.
+
+Then diff, leaving out version bumps, docs and stories:
 
 ```bash
-git diff --stat vLAST vX.Y.Z -- apps/extension packages/shared packages/ui
+git diff vLAST vX.Y.Z -- apps/extension packages/shared packages/ui ':!*package.json' ':!*.md' ':!*.stories.tsx'
 ```
 
-If nothing changed (a version bump in `package.json` doesn't count), say so and stop. Otherwise show the developer what changed and ask whether to submit. Submitting pushes an update to every store user within hours, while self-hosters upgrade their servers whenever they like, so check the changes still work against older instances. Only on an explicit yes:
+Read the diff itself, not just `--stat`, and classify it:
+
+- **Needs a submission:** code in `apps/extension/entrypoints`, the manifest or permissions in `wxt.config.ts` (the `key` is stripped before upload and doesn't count), or the capture API types in `packages/shared`.
+- **Probably skip:** only `packages/ui` changes, which the options page picks up as cosmetic tweaks. Check that the options page imports what changed.
+- **Skip:** nothing left after the filters.
+
+Always give a recommendation and the reason in the release summary, even when it's "no submission needed". If it's a skip, stop there. Otherwise show the developer what changed and ask whether to submit. Submitting pushes an update to every store user within hours, while self-hosters upgrade their servers whenever they like, so check the changes still work against older instances. Only on an explicit yes:
 
 ```bash
 gh workflow run publish-extension.yml -f tag=vX.Y.Z

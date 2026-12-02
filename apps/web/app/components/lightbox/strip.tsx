@@ -4,6 +4,7 @@ import { fullSizeSrcSet } from "~/lib/image-variants";
 import type { LightboxImage } from "./lightbox";
 import { MORPH_NAME, useMorphTarget } from "./morph";
 import { placeStrip, slotSize, stripWindow } from "./strip-geometry";
+import { useStripGestures } from "./use-strip-gestures";
 import { useStripSpring } from "./use-strip-spring";
 
 /**
@@ -18,6 +19,7 @@ export function Strip({
   showNeighbours,
   onStep,
   onClose,
+  onPull,
 }: {
   images: LightboxImage[];
   index: number;
@@ -30,6 +32,8 @@ export function Strip({
   onStep: (delta: number) => void;
   /** What a click on the surround does. Nothing, while the panel is open. */
   onClose?: () => void;
+  /** How far a pull down to close has got, 0 to 1. See `useStripGestures`. */
+  onPull?: (progress: number, settling: boolean) => void;
 }) {
   // The tile hands the name over for exactly as long as its Image is the one on
   // screen here, so the two are never both wearing it. See `morphFromTile`.
@@ -38,7 +42,7 @@ export function Strip({
   const { pointedSlot, handlersFor } = usePointedNeighbour(index);
 
   const stage = useRef<HTMLDivElement>(null);
-  const settledAt = useStripSpring(index, (at, velocity) => {
+  const { settledAt, hold } = useStripSpring(index, (at, velocity) => {
     if (stage.current) {
       // The spring sets each slot's opacity every frame. A CSS transition on
       // top of that restarts every frame, barely moves, and then catches up
@@ -46,6 +50,16 @@ export function Strip({
       stage.current.toggleAttribute("data-moving", velocity !== 0);
     }
     placeStrip(slots.current, at, images);
+  });
+  const gestures = useStripGestures({
+    stage,
+    index,
+    total: images.length,
+    hold,
+    canSwipe: showNeighbours,
+    onStep,
+    onClose,
+    onPull,
   });
 
   // The `medium` derivative is capped at 1200px on its longest edge, which is
@@ -75,8 +89,9 @@ export function Strip({
           into it. */}
       <div
         ref={stage}
-        className="relative min-h-0 flex-1 overflow-hidden [--gap:0.75rem] [--peek:1.5rem] @container-size sm:[--gap:2.5rem] sm:[--peek:3.5rem]"
+        className="relative min-h-0 flex-1 touch-pinch-zoom overflow-hidden [--gap:0.75rem] [--peek:1.5rem] @container-size sm:[--gap:2.5rem] sm:[--peek:3.5rem]"
         onClick={onClose}
+        {...gestures}
       >
         {(showNeighbours ? stripWindow(index, images.length) : [index]).map((slot) => {
           const offset = slot - index;

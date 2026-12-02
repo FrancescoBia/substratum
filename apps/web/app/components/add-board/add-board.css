@@ -52,7 +52,7 @@
     0;
   transition: translate var(--board-settle);
 
-  [data-open] & {
+  .add-board[data-open] & {
     translate: 0 0;
   }
 }
@@ -62,7 +62,7 @@
     opacity 160ms ease-out 100ms,
     scale 160ms ease-out 100ms;
 
-  [data-open] & {
+  .add-board[data-open] & {
     opacity: 0;
     scale: 0.6;
     transition-duration: 100ms;
@@ -73,7 +73,7 @@
 .add-board-label {
   transition: opacity 160ms ease-out 60ms;
 
-  [data-open] & {
+  .add-board[data-open] & {
     opacity: 0;
     transition-duration: 120ms;
     transition-delay: 0ms;
@@ -84,7 +84,7 @@
   opacity: 0;
   transition: opacity 100ms ease-out;
 
-  [data-open] & {
+  .add-board[data-open] & {
     opacity: 1;
     transition: opacity 180ms ease-out 60ms;
   }
@@ -93,7 +93,7 @@
 .add-board-input {
   pointer-events: none;
 
-  [data-open] & {
+  .add-board[data-open] & {
     pointer-events: auto;
   }
 }

@@ -29,8 +29,9 @@ export type LightboxImage = {
  */
 const PANEL_TRANSITION_NAME = "lightbox-panel";
 
-// const CONTROL =
-// "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex items-center justify-center gap-1.5 rounded-full outline-none transition focus-visible:ring-2";
+/** The rows of captions and controls around the strip. `--pull` is set by `onPull`. */
+const CHROME =
+  "opacity-[calc(1-var(--pull,0)*3)] transition-opacity duration-(--lightbox-duration) ease-(--lightbox-ease) in-data-pulling:transition-none";
 
 /**
  * The full-size viewer: one Image on a plain surface, above whatever grid opened
@@ -63,6 +64,21 @@ export function Lightbox({
   const detailsOpen = panel != null;
   const { index, image, step, close } = useLightboxNavigation(images, !detailsOpen);
   const popupRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+
+  // A pull down to close lets the page show through the scrim and fades the
+  // controls, as far as the pull has got. Settling back eases both home.
+  const onPull = useCallback((progress: number, settling: boolean) => {
+    const backdrop = backdropRef.current;
+    const popup = popupRef.current;
+    if (!backdrop || !popup) return;
+    backdrop.style.transition = settling
+      ? "opacity var(--lightbox-duration) var(--lightbox-ease)"
+      : "none";
+    backdrop.style.opacity = progress === 0 ? "" : `${1 - progress}`;
+    popup.toggleAttribute("data-pulling", !settling && progress > 0);
+    popup.style.setProperty("--pull", `${progress}`);
+  }, []);
 
   return (
     // While the panel is open it is the layer on top, so it has to be left
@@ -76,7 +92,10 @@ export function Lightbox({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="bg-background fixed inset-0 z-50 duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Backdrop
+          ref={backdropRef}
+          className="bg-background fixed inset-0 z-50 duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+        />
         <DialogPrimitive.Popup
           ref={popupRef}
           initialFocus={popupRef}
@@ -101,16 +120,18 @@ export function Lightbox({
                   detailsOpen={detailsOpen}
                   onStep={step}
                   onClose={close}
+                  onPull={onPull}
                 />
               </div>
 
-              {/* Beside the Image from `sm` up, over it below that — a phone has
-                  no room for both, so there the panel shows its own preview. */}
+              {/* Beside the Image from `md` up, over it below that — a phone or a
+                  small tablet has no room for both, so there the panel shows its
+                  own preview. */}
               {panel && (
                 <aside
                   aria-label="Image details"
                   style={{ viewTransitionName: PANEL_TRANSITION_NAME }}
-                  className="bg-popover text-popover-foreground absolute inset-0 z-10 overflow-y-auto sm:relative sm:inset-auto sm:z-auto sm:w-105 sm:shrink-0 sm:border-l"
+                  className="bg-popover text-popover-foreground absolute inset-0 z-10 overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:relative md:inset-auto md:z-auto md:w-105 md:shrink-0 md:border-l md:pt-0 md:pl-0"
                 >
                   {panel}
                 </aside>
@@ -222,6 +243,7 @@ function LightboxBody({
   detailsOpen,
   onStep,
   onClose,
+  onPull,
 }: {
   images: LightboxImage[];
   index: number;
@@ -230,6 +252,7 @@ function LightboxBody({
   detailsOpen: boolean;
   onStep: (delta: number) => void;
   onClose: () => void;
+  onPull: (progress: number, settling: boolean) => void;
 }) {
   const image = images[index];
   const total = images.length;
@@ -241,15 +264,24 @@ function LightboxBody({
 
   return (
     <>
-      <div className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center gap-4 py-3 pr-3 pl-4 text-sm sm:py-5 sm:pr-6 sm:pl-9">
+      {/* The rows above and below the strip clear the notch, the status bar
+          and the home indicator, and fade out as the Image is pulled away. */}
+      <div
+        className={cn(
+          CHROME,
+          "grid min-h-9 grid-cols-[1fr_auto] items-center gap-2 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-3 pl-[max(1rem,env(safe-area-inset-left))] text-sm sm:grid-cols-[1fr_auto_1fr] sm:gap-4 sm:pt-[max(1.25rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-5 sm:pl-[max(2.25rem,env(safe-area-inset-left))]",
+        )}
+      >
         <span className="text-muted-foreground truncate">{captions && context}</span>
-        <span className="text-foreground max-w-[40vw] truncate text-center">
+        {/* On a phone the row is the context and the controls; the title is
+            one tap away, at the top of the details. */}
+        <span className="text-foreground hidden max-w-[40vw] truncate text-center sm:block">
           {captions && image.title}
         </span>
 
         <div className="flex items-center justify-end gap-1">
           {captions && total > 1 && (
-            <span className="text-muted-foreground mr-3 tabular-nums">
+            <span className="text-muted-foreground mr-1 tabular-nums sm:mr-3">
               {index + 1} / {total}
             </span>
           )}
@@ -260,9 +292,10 @@ function LightboxBody({
               replace
               viewTransition
               onClick={() => morphFromTile(image.id)}
-              className={buttonVariants({ variant: "ghost" })}
+              aria-label="Edit"
+              className={buttonVariants({ variant: "ghost", className: "max-sm:size-9" })}
             >
-              <FilePenIcon /> Edit
+              <FilePenIcon /> <span className="max-sm:hidden">Edit</span>
             </Link>
           )}
           {captions && (
@@ -284,9 +317,15 @@ function LightboxBody({
         showNeighbours={!detailsOpen}
         onStep={onStep}
         onClose={detailsOpen ? undefined : onClose}
+        onPull={onPull}
       />
 
-      <div className="grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-4 px-3 py-3 sm:px-4 sm:py-5">
+      <div
+        className={cn(
+          CHROME,
+          "grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-4 pt-3 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pt-5 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pl-[max(1rem,env(safe-area-inset-left))]",
+        )}
+      >
         <div>{canStep && <StepButton direction={-1} disabled={index === 0} onStep={onStep} />}</div>
 
         <div>{captions && <ImageFacts image={image} />}</div>
@@ -314,7 +353,9 @@ function StepButton({
       type="button"
       variant="secondary"
       size="icon-lg"
-      className="rounded-full"
+      // Not on a touch screen, where a swipe steps and the neighbours are
+      // right there to tap.
+      className="rounded-full pointer-coarse:hidden"
       disabled={disabled}
       onClick={() => onStep(direction)}
     >

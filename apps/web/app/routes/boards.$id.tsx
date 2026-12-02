@@ -27,6 +27,7 @@ import {
 } from "~/components/image-grid";
 import { skipLightboxRevalidation } from "~/components/lightbox/routing";
 import { PublishPopover } from "~/components/publish-popover";
+import { UploadButton } from "~/components/upload-button";
 import { requireOwnerSession } from "~/auth/session.server";
 import { db, schema } from "~/db/index.server";
 import { instanceUrlFor } from "~/lib/config.server";
@@ -69,6 +70,7 @@ export default function BoardView({ loaderData }: Route.ComponentProps) {
       <ViewHeader title={board.name} subtitle={countLabel(images)}>
         <LayoutButton layout={layout} onLayoutChange={setLayout} />
         <PublishPopover boardId={board.id} published={board.published} publicUrl={publicUrl} />
+        <UploadButton destination={{ kind: "board", id: board.id, name: board.name }} />
 
         <DropdownMenu>
           <DropdownMenuTrigger

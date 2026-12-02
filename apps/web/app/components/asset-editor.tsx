@@ -207,7 +207,7 @@ export function AssetEditorForm({
         event.preventDefault();
         onSubmit();
       }}
-      className="flex min-h-full flex-col gap-5 px-6 pt-6 text-sm"
+      className="flex min-h-full flex-col gap-5 px-4 pt-6 text-sm sm:px-6"
     >
       {header}
 
@@ -302,7 +302,10 @@ export function AssetEditorForm({
         )}
         <FieldGroup data-slot="checkbox-group">
           {boards.map((board, index) => (
-            <label key={board.id} className="flex cursor-pointer items-center gap-2">
+            <label
+              key={board.id}
+              className="flex cursor-pointer items-center gap-2 pointer-coarse:min-h-8"
+            >
               <Checkbox
                 disabled={saving}
                 checked={draft.boardIds.includes(board.id)}
@@ -312,7 +315,7 @@ export function AssetEditorForm({
               <span className="ml-auto flex items-center gap-2">
                 {board.published && <GlobeIcon className="size-icon" />}
                 {index < 9 && (
-                  <KbdGroup>
+                  <KbdGroup className="pointer-coarse:hidden">
                     {typing && <Kbd>{altKeyLabel()}</Kbd>}
                     <Kbd>{index + 1}</Kbd>
                   </KbdGroup>
@@ -374,7 +377,7 @@ export function AssetEditorForm({
 
       {/* Pinned to the bottom of the column however far it has scrolled, so
           the way to keep an edit is never out of sight. */}
-      <div className="bg-popover sticky bottom-0 -mx-6 mt-auto flex flex-col gap-2 px-6 py-4">
+      <div className="bg-popover sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
         {saveError && <FieldError>{saveError}</FieldError>}
         <div className="flex justify-end gap-2">
           {asset.deletedAt ? (

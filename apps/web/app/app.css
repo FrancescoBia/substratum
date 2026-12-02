@@ -16,6 +16,44 @@
 @source not "./**/*.stories.tsx";
 
 /**
+ * The platform layer for touch screens, which a desktop browser never shows:
+ *
+ * - No grey flash over whatever was tapped. Controls have their own pressed
+ *   states, and the flash fights them.
+ * - No font inflation when a phone turns sideways.
+ * - Controls answer a tap at once rather than waiting to see if it was the
+ *   first half of a double-tap zoom, and a long press on one doesn't select its
+ *   label. Text that is content stays selectable.
+ * - With `viewport-fit=cover` (see `root.tsx`) the page runs under the notch in
+ *   landscape, so the body pads its sides back out. Anything fixed to an edge
+ *   pads itself.
+ */
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  a,
+  button,
+  label,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/**
  * One clock for opening and closing the viewer. The tile's flight, the page's
  * cross-fade underneath it and the scrim's own fade are one gesture as far as
  * the reader is concerned, so they run off one duration and one curve — the
@@ -59,12 +97,16 @@
  * writes, and only `transform` transitions, so the strip still moves without
  * lag. It is doubled because the slot's half-size scale halves a `transform`
  * on screen, and `--side` turns it towards the middle.
+ *
+ * The neighbours fade out as the open image is pulled down to close, so it
+ * leaves alone rather than dragging the rest of the strip along.
  */
 @utility lightbox-slot {
-  --dim: calc(1 - var(--lightbox-side-dim) * var(--aside));
+  --gone: calc(var(--aside) * min(1, var(--pull, 0) * 3));
+  --dim: calc((1 - var(--lightbox-side-dim) * var(--aside)) * (1 - var(--gone)));
   background-color: color-mix(
     in oklab,
-    var(--lightbox-side-backing) calc(var(--aside) * 100%),
+    var(--lightbox-side-backing) calc(var(--aside) * (1 - var(--gone)) * 100%),
     transparent
   );
   transition: transform var(--lightbox-hover-duration) var(--lightbox-ease);
@@ -262,24 +304,43 @@
   column-gap: var(--mosaic-gap);
   row-gap: 0;
 
-  /* The column count lives here alone; the tile span deliberately does not
-     depend on it, so nothing has to be kept in sync across breakpoints. */
-  --mosaic-cols: 2;
+  /* The column count comes from `tile-columns`; the tile span deliberately
+     does not depend on it, so nothing has to be kept in sync across widths. */
+  @apply tile-columns;
+  --mosaic-cols: var(--tile-cols);
   --mosaic-gap: calc(var(--spacing) * 3);
   --mosaic-column: calc(
     (100cqw - (var(--mosaic-cols) - 1) * var(--mosaic-gap)) / var(--mosaic-cols)
   );
   grid-auto-rows: calc(var(--mosaic-column) / 100);
+}
 
-  @variant sm {
-    --mosaic-cols: 3;
+/**
+ * How many columns of tiles fit, shared by the flat grid, the mosaic and the
+ * Trash. It follows the width the tiles actually have rather than the window's,
+ * so the sidebar coming and going doesn't leave a phone-sized count on a wide
+ * page or squeeze a desktop count into a narrow one. Needs an `@container`
+ * ancestor, like the mosaic. The steps keep a tile between ~150 and ~200px.
+ */
+@utility tile-columns {
+  --tile-cols: 2;
+
+  @container (width >= 30rem) {
+    --tile-cols: 3;
   }
-  @variant lg {
-    --mosaic-cols: 4;
+  @container (width >= 40rem) {
+    --tile-cols: 4;
   }
-  @variant xl {
-    --mosaic-cols: 5;
+  @container (width >= 55rem) {
+    --tile-cols: 5;
   }
+}
+
+@utility tile-grid {
+  @apply tile-columns;
+  display: grid;
+  grid-template-columns: repeat(var(--tile-cols), minmax(0, 1fr));
+  gap: calc(var(--spacing) * 3);
 }
 
 /**

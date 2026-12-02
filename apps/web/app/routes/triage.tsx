@@ -79,7 +79,7 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
 
   if (done || !current) {
     return (
-      <div className="flex h-full items-center justify-center p-6">
+      <div className="flex min-h-[70svh] items-center justify-center p-6 lg:h-full lg:min-h-0">
         <div className="text-center">
           <CheckIcon className="text-muted-foreground mx-auto size-8" />
           <h1 className="mt-3 text-xl font-semibold tracking-tight">
@@ -112,18 +112,22 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
   const detail = library?.selected?.id === current.id ? library.selected : null;
 
   return (
-    <div className="flex h-full flex-col">
+    // Side by side from `lg`, in a frame the window's height. Below that it is
+    // a page like the others: the asset, then the form under it, whose actions
+    // stay pinned to the bottom of the screen as it scrolls.
+    <div className="lg:flex lg:h-full lg:flex-col">
       <ViewHeader title="Triage" border>
         <span className="text-muted-foreground mr-3 tabular-nums text-xs">
           {cursor + 1} of {total}
         </span>
-        <span className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs font-mono">
+        {/* Only where there is likely a keyboard to press them on. */}
+        <span className="text-muted-foreground ml-auto hidden items-center gap-1.5 text-xs font-mono pointer-fine:flex">
           <Kbd>↵</Kbd> save & next · <Kbd>S</Kbd> skip
         </span>
       </ViewHeader>
 
-      <div className="grid min-h-0 flex-1 md:grid-cols-[1fr_360px]">
-        <div className="flex items-center justify-center overflow-hidden p-6">
+      <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_360px]">
+        <div className="flex h-[45svh] items-center justify-center overflow-hidden p-4 sm:p-6 lg:h-auto">
           {current.kind === "video" ? (
             <video
               key={current.id}
@@ -155,7 +159,7 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
           )}
         </div>
 
-        <div className="bg-popover overflow-y-auto border-l">
+        <div className="bg-popover border-t lg:overflow-y-auto lg:border-t-0 lg:border-l">
           {detail && (
             <TriageEditor
               key={detail.id}

@@ -32,7 +32,7 @@ export default function TagView({ loaderData }: Route.ComponentProps) {
   const [layout, setLayout] = useGridLayout();
 
   return (
-    <div className="p-6">
+    <div>
       <ViewHeader title={`#${name}`} subtitle={countLabel(images)}>
         <LayoutButton layout={layout} onLayoutChange={setLayout} />
       </ViewHeader>

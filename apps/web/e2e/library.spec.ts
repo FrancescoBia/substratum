@@ -4,6 +4,7 @@ import {
   createBoard,
   detailsPanel,
   dropFiles,
+  hydrated,
   openDetails,
   openViewer,
   png,
@@ -99,6 +100,7 @@ test.describe("Stream and upload", () => {
 
     await page.goto(`/boards/${boardId}`);
     await expect(page.locator('[data-layout="mosaic"]')).toBeVisible();
+    await hydrated(page);
 
     // A Board sets the same preference from the same header button.
     await layoutButton.click();

@@ -28,7 +28,7 @@ export default function Trash({ loaderData }: Route.ComponentProps) {
   const act = useFetcher();
 
   return (
-    <div className="p-6">
+    <div>
       <ViewHeader
         title="Trash"
         subtitle={
@@ -39,56 +39,62 @@ export default function Trash({ loaderData }: Route.ComponentProps) {
       {images.length === 0 ? (
         <EmptyState title="Nothing in the Trash" />
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {images.map((image) => (
-            <div key={image.id} className="group relative">
-              <img
-                // See `image-grid.tsx`: the 400px `thumb` is too small for a
-                // ~300 CSS px tile on a retina display.
-                src={`/img/${image.id}/medium`}
-                alt={image.title ?? ""}
-                loading="lazy"
-                draggable={false}
-                className="bg-muted aspect-square w-full rounded-lg object-cover opacity-60"
-              />
-              {/* Up top, clear of the Restore and Delete buttons along the bottom. */}
-              {image.kind === "video" && (
-                <DurationBadge durationMs={image.durationMs} position="top-2 right-2" />
-              )}
-              <div className="absolute inset-x-1 bottom-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="h-7 flex-1"
-                  onClick={() =>
-                    act.submit(
-                      { intent: "restore" },
-                      { method: "post", action: `/image/${image.id}` },
-                    )
-                  }
-                >
-                  <RotateCcwIcon className="size-3" /> Restore
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="text-destructive h-7"
-                  title="Delete permanently"
-                  onClick={() => {
-                    if (confirm(`Delete this ${image.kind} permanently? This cannot be undone.`)) {
+        <section className="@container px-4 py-6 sm:px-6 sm:pt-8">
+          <div className="tile-grid">
+            {images.map((image) => (
+              <div key={image.id} className="group relative">
+                <img
+                  // See `image-grid.tsx`: the 400px `thumb` is too small for a
+                  // ~300 CSS px tile on a retina display.
+                  src={`/img/${image.id}/medium`}
+                  alt={image.title ?? ""}
+                  loading="lazy"
+                  draggable={false}
+                  className="bg-muted aspect-square w-full rounded-lg object-cover opacity-60"
+                />
+                {/* Up top, clear of the Restore and Delete buttons along the bottom. */}
+                {image.kind === "video" && (
+                  <DurationBadge durationMs={image.durationMs} position="top-2 right-2" />
+                )}
+                {/* Shown on hover, or always where there is no hover to show
+                  them, and whenever focus is on one. */}
+                <div className="absolute inset-x-1 bottom-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-7 flex-1"
+                    onClick={() =>
                       act.submit(
-                        { intent: "purge" },
+                        { intent: "restore" },
                         { method: "post", action: `/image/${image.id}` },
-                      );
+                      )
                     }
-                  }}
-                >
-                  <XIcon className="size-3" />
-                </Button>
+                  >
+                    <RotateCcwIcon className="size-3" /> Restore
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="text-destructive h-7"
+                    title="Delete permanently"
+                    onClick={() => {
+                      if (
+                        confirm(`Delete this ${image.kind} permanently? This cannot be undone.`)
+                      ) {
+                        act.submit(
+                          { intent: "purge" },
+                          { method: "post", action: `/image/${image.id}` },
+                        );
+                      }
+                    }}
+                  >
+                    <XIcon className="size-3" />
+                  </Button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

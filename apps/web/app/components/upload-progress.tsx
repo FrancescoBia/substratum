@@ -43,7 +43,8 @@ export function UploadProgress() {
   return (
     <div
       data-testid="upload-progress"
-      className="bg-card text-card-foreground fixed right-6 bottom-6 z-50 w-80 rounded-xl border p-4 shadow-lg"
+      // Full width above the home indicator on a phone, a corner card from `sm`.
+      className="bg-card text-card-foreground fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-50 rounded-xl border p-4 shadow-lg sm:right-[max(1.5rem,env(safe-area-inset-right))] sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))] sm:left-auto sm:w-80"
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-medium">{heading}</p>

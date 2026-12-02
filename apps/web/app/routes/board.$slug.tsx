@@ -62,7 +62,8 @@ export default function PublicBoard({ loaderData }: Route.ComponentProps) {
   const { board, images, gridLayout } = loaderData;
 
   return (
-    <main className="mx-auto max-w-7xl px-6 pt-10 pb-24">
+    // The header and the grid bring their own gutters, as they do in the library.
+    <main className="mx-auto max-w-7xl pt-[calc(1rem+env(safe-area-inset-top))] pb-[max(6rem,env(safe-area-inset-bottom))] sm:pt-10">
       <ViewHeader title={board.name} subtitle={countLabel(images)} />
 
       {images.length === 0 ? (
@@ -71,7 +72,7 @@ export default function PublicBoard({ loaderData }: Route.ComponentProps) {
         <ImageGrid images={images} context={board.name} layout={gridLayout} readOnly />
       )}
 
-      <footer className="text-muted-foreground mt-16 border-t pt-6 text-xs">
+      <footer className="text-muted-foreground mx-4 mt-10 border-t pt-6 text-xs sm:mx-6 sm:mt-16">
         Collected with{" "}
         <a href="https://github.com/FrancescoBia/substratum" className="underline">
           Substratum

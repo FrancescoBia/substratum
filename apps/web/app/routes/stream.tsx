@@ -30,7 +30,7 @@ export default function Stream({ loaderData }: Route.ComponentProps) {
   const [layout, setLayout] = useGridLayout();
 
   return (
-    <div className="p-6">
+    <div>
       <ViewHeader
         title="Stream"
         subtitle={images.length === 0 ? "Nothing saved yet" : countLabel(images)}

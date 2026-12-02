@@ -1,6 +1,7 @@
 import { Button } from "@repo/ui/components/button";
 import Logo from "@repo/ui/assets/logo/substratum_logo.svg?react";
 import { ScrollArea } from "@repo/ui/components/scroll-area";
+import { cn } from "cn";
 import { InboxIcon, LogOutIcon } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 import { Await, Link, NavLink, useSubmit } from "react-router";
@@ -14,15 +15,22 @@ import { useEnteringIds } from "./use-entering-ids";
 
 type Tag = { id: string; name: string; count: number };
 
+/**
+ * The library's navigation. A column beside the page on a wide window, and the
+ * same thing in a drawer below that (`MobileNav`), so both have every board,
+ * Add board and the settings, and neither is a second design to keep in step.
+ */
 export const Sidebar = ({
   boards,
   untriagedCount,
   availableUpdate,
+  className,
 }: {
   boards: Board[];
   tags: Tag[];
   untriagedCount: number;
   availableUpdate: Promise<AvailableUpdate | null>;
+  className?: string;
 }) => {
   const [creating, setCreating] = useState(false);
   const submit = useSubmit();
@@ -33,7 +41,7 @@ export const Sidebar = ({
   return (
     <aside
       ref={asideRef}
-      className="bg-sidebar flex w-70 shrink-0 flex-col text-muted-foreground px-1"
+      className={cn("flex w-70 shrink-0 flex-col px-1 text-muted-foreground", className)}
     >
       {/* Header */}
       <div className="flex justify-between items-center p-6">
@@ -46,17 +54,7 @@ export const Sidebar = ({
           <Logo className="size-7 shrink-0" />
         </Link>
 
-        {untriagedCount > 0 && (
-          <NavLink
-            to="/triage"
-            aria-label={`Triage (${untriagedCount})`}
-            title="Triage"
-            className="flex gap-2 items-center text-primary"
-          >
-            <InboxIcon className="size-icon" />
-            <h4 className="text-xs font-medium tabular-nums">{untriagedCount}</h4>
-          </NavLink>
-        )}
+        <TriageLink count={untriagedCount} />
       </div>
 
       <Separator />
@@ -98,6 +96,20 @@ export const Sidebar = ({
     </aside>
   );
 };
+
+/** The way into Triage, shown only while something is waiting there. */
+export const TriageLink = ({ count, className }: { count: number; className?: string }) =>
+  count > 0 ? (
+    <NavLink
+      to="/triage"
+      aria-label={`Triage (${count})`}
+      title="Triage"
+      className={cn("flex items-center gap-2 text-primary", className)}
+    >
+      <InboxIcon className="size-icon" />
+      <span className="text-xs font-medium tabular-nums">{count}</span>
+    </NavLink>
+  ) : null;
 
 const Separator = () => (
   <div className="w-full px-3">

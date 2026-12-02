@@ -162,22 +162,16 @@ export function ImageGrid({
       />
     ) : null;
 
-  // The query container the mosaic's row tracks are a percentage of. It has to be
-  // an ancestor of the grid — container query units never resolve against the
-  // element that declares `container-type` — and it is scoped to the mosaic
-  // because `container-type` also applies layout containment, which the flat
-  // grid has no reason to take on.
+  // The query container both layouts count their columns against, and the
+  // mosaic's row tracks are a percentage of. It has to be an ancestor of the
+  // grid: container queries and units never resolve against the element that
+  // declares `container-type`.
   return (
-    <section className={cn("p-6 pt-8", layout === "mosaic" && "@container")}>
+    <section className="@container px-4 py-6 sm:px-6 sm:pt-8">
       <div
         ref={gridRef}
         data-layout={layout}
-        className={cn(
-          layout === "mosaic"
-            ? "mosaic"
-            : "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5",
-          animated && "grid-entrance",
-        )}
+        className={cn(layout === "mosaic" ? "mosaic" : "tile-grid", animated && "grid-entrance")}
       >
         {images.map((image, index) => (
           <div
@@ -294,7 +288,7 @@ export function LayoutButton({
 
 export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed p-12 text-center">
+    <div className="mx-4 mt-6 rounded-xl border border-dashed px-6 py-10 text-center sm:mx-6 sm:mt-8 sm:p-12">
       <h2 className="font-medium">{title}</h2>
       {children && (
         <p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm">{children}</p>
@@ -315,10 +309,12 @@ export function ViewHeader({
   border?: boolean;
 }) {
   return (
-    <header className="p-6 pb-0 h-19 flex flex-col justify-between">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="text-xl font-semibold">{title}</h1>
-        {children && <div className="flex items-center gap-2">{children}</div>}
+    // `lg:h-19` lines the subtitle row up with the line under the sidebar's
+    // header, which only exists from `lg` up.
+    <header className="flex flex-col justify-between px-4 pt-4 sm:px-6 sm:pt-6 lg:h-19">
+      <div className="flex items-baseline justify-between gap-3 sm:gap-4">
+        <h1 className="min-w-0 truncate text-xl font-semibold">{title}</h1>
+        {children && <div className="flex shrink-0 items-center gap-1 sm:gap-2">{children}</div>}
       </div>
       <div className="flex gap-4 mt-3.5 items-center">
         {subtitle && (

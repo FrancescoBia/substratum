@@ -2,6 +2,7 @@ import { isNotNull } from "drizzle-orm";
 import { Outlet, useLocation } from "react-router";
 import { DETAIL_PARAM } from "~/components/detail-panel";
 import { skipLightboxRevalidation } from "~/components/lightbox/routing";
+import { MobileNav } from "~/components/sidebar/mobile-nav";
 import { Sidebar } from "~/components/sidebar/sidebar";
 import { UploadDropzone, type UploadDestination } from "~/components/upload-dropzone";
 import { requireOwnerSession } from "~/auth/session.server";
@@ -68,15 +69,24 @@ export default function Library({ loaderData }: Route.ComponentProps) {
 
   return (
     <UploadDropzone destination={destination}>
-      <div className="flex h-screen">
+      {/* From `lg` up the sidebar is a column and the page scrolls beside it.
+          Below that the page scrolls itself, under `MobileNav`'s bar. */}
+      <div className="lg:flex lg:h-dvh">
         <Sidebar
+          boards={boards}
+          tags={tags}
+          untriagedCount={untriagedCount}
+          availableUpdate={availableUpdate}
+          className="hidden lg:flex"
+        />
+        <MobileNav
           boards={boards}
           tags={tags}
           untriagedCount={untriagedCount}
           availableUpdate={availableUpdate}
         />
 
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <main className="min-w-0 lg:flex-1 lg:overflow-y-auto">
           <Outlet />
         </main>
       </div>

@@ -49,7 +49,7 @@ export function DetailPanelBody({
           </div>
 
           {/* Only where the viewer is not already showing the Image beside this
-              column: below `sm` the panel covers it, so it brings its own preview. */}
+              column: below `md` the panel covers it, so it brings its own preview. */}
           {image.kind === "video" ? (
             // Not autoplaying: the viewer underneath is already playing it.
             <video
@@ -61,14 +61,14 @@ export function DetailPanelBody({
               controls
               preload="none"
               aria-label={image.displayTitle ?? "Video"}
-              className="bg-muted max-h-48 w-full rounded-lg object-contain sm:hidden"
+              className="bg-muted max-h-48 w-full rounded-lg object-contain md:hidden"
             />
           ) : (
             <a
               href={`/img/${image.id}/original`}
               target="_blank"
               rel="noreferrer"
-              className="sm:hidden"
+              className="md:hidden"
             >
               <img
                 src={`/img/${image.id}/medium`}

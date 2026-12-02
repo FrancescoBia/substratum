@@ -89,6 +89,7 @@ export function Strip({
           into it. */}
       <div
         ref={stage}
+        role="presentation"
         className="relative min-h-0 flex-1 touch-pinch-zoom overflow-hidden [--gap:0.75rem] [--peek:1.5rem] @container-size sm:[--gap:2.5rem] sm:[--peek:3.5rem]"
         onClick={onClose}
         {...gestures}
@@ -173,6 +174,7 @@ function StripSlot({
         className={cn(assetClassName, "bg-black object-contain")}
       />
     ) : (
+      // oxlint-disable-next-line click-events-have-key-events, no-noninteractive-element-interactions -- the arrow keys and step buttons already step, and the open image's click only keeps the backdrop from closing
       <img
         src={`/img/${image.id}/medium`}
         srcSet={srcSet}

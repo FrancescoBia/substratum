@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ArrowLeftIcon, ArrowRightIcon, FilePenIcon, InfoIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, FilePenIcon, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useCallback, useEffect, useRef } from "react";
 import { Button, buttonVariants } from "@repo/ui/components/button";

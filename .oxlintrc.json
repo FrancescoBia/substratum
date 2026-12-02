@@ -19,14 +19,6 @@
     "jsx-a11y/prefer-tag-over-role": "off",
     "jsx-a11y/label-has-associated-control": "off",
 
-    // Warnings, not errors: these fire on real code we have not triaged yet —
-    // the lightbox's click-the-surround-to-close backdrop, autofocused inputs,
-    // and two setState-in-effect spots. Visible on every run, blocking nothing.
-    "jsx-a11y/click-events-have-key-events": "warn",
-    "jsx-a11y/no-static-element-interactions": "warn",
-    "jsx-a11y/no-noninteractive-element-interactions": "warn",
-    "jsx-a11y/no-autofocus": "warn",
-    "react/set-state-in-effect": "warn",
     "eslint/no-unused-vars": "warn"
   },
   "ignorePatterns": ["apps/web/drizzle/**"]

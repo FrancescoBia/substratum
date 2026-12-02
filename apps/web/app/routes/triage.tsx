@@ -1,4 +1,3 @@
-import { Badge } from "@repo/ui/components/badge";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { CheckIcon } from "lucide-react";

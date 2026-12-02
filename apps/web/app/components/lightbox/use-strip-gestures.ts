@@ -191,11 +191,12 @@ export function useStripGestures({
     const vy = (event.clientY - first.y) / elapsed;
 
     if (current.axis === "x") {
-      const travelled = current.from - (event.clientX - current.x) / current.pitch - index;
-      let delta = 0;
-      if (Math.abs(vx) > FLICK_SPEED) delta = vx < 0 ? 1 : -1;
-      else if (Math.abs(travelled) > STEP_DISTANCE) delta = Math.sign(travelled);
-      if (index + delta < 0 || index + delta > total - 1) delta = 0;
+      const delta = swipeStep({
+        slots: -(event.clientX - current.x) / current.pitch,
+        velocity: vx,
+        index,
+        total,
+      });
 
       // Stepped first, so the spring is let go towards where it is now headed.
       if (delta !== 0) onStep(delta);
@@ -224,6 +225,30 @@ export function useStripGestures({
   }
 
   return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture };
+}
+
+/**
+ * Which way a swipe let go steps: -1, 0 or 1. It goes by how far the finger
+ * moved, in slots (forward is positive), not by where the strip is. Caught
+ * mid-glide, the strip is still short of the open image, so measuring from
+ * there would count a whole swipe as only part of one.
+ */
+export function swipeStep({
+  slots,
+  velocity,
+  index,
+  total,
+}: {
+  slots: number;
+  velocity: number;
+  index: number;
+  total: number;
+}): -1 | 0 | 1 {
+  let delta: -1 | 0 | 1 = 0;
+  if (Math.abs(velocity) > FLICK_SPEED) delta = velocity < 0 ? 1 : -1;
+  else if (Math.abs(slots) > STEP_DISTANCE) delta = slots > 0 ? 1 : -1;
+  if (index + delta < 0 || index + delta > total - 1) return 0;
+  return delta;
 }
 
 /**

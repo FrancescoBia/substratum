@@ -8,14 +8,7 @@
 import { isBetaOn } from "./beta";
 import { flashBadge, notify, setRecordingBadge, startWorking } from "./feedback";
 import { getInstanceUrl, hasPermission } from "./instance";
-import type {
-  CaptureMedia,
-  OffscreenEvent,
-  OffscreenMessage,
-  PopupStatus,
-  RecordingEnd,
-  UploadResult,
-} from "./messages";
+import type { OffscreenEvent, OffscreenMessage, PopupStatus, RecordingEnd } from "./messages";
 
 const RECORDING_KEY = "recording";
 
@@ -59,7 +52,20 @@ export async function takeScreenshot(tabId: number, windowId: number): Promise<v
   });
 }
 
+/** Set while a start is under way, so a second click can't start another. */
+let startingRecording = false;
+
 export async function startRecording(tabId: number): Promise<void> {
+  if (startingRecording) return;
+  startingRecording = true;
+  try {
+    await beginRecording(tabId);
+  } finally {
+    startingRecording = false;
+  }
+}
+
+async function beginRecording(tabId: number): Promise<void> {
   if (!(await isBetaOn()) || (await isRecording())) return;
   const instance = await readyInstance();
   if (!instance) return;
@@ -122,7 +128,7 @@ export function handleOffscreenEvent(event: OffscreenEvent): void {
         return;
       }
       done("!", "#dc2626");
-      void openRecovery(event.media, event.result);
+      void openRecovery(event.result.recoveryId);
       return;
     }
   }
@@ -140,26 +146,9 @@ function reportRecordingEnd(reason: RecordingEnd): void {
 }
 
 /** A failed upload opens a tab that explains why and offers the file instead. */
-async function openRecovery(media: CaptureMedia, result: Extract<UploadResult, { ok: false }>) {
-  const params = new URLSearchParams({
-    media,
-    file: result.fileUrl,
-    name: result.filename,
-    reason: whyUploadFailed(result),
-  });
+async function openRecovery(recoveryId: string) {
+  const params = new URLSearchParams({ id: recoveryId });
   await browser.tabs.create({ url: `${browser.runtime.getURL(`/${RECOVER}`)}?${params}` });
-}
-
-function whyUploadFailed(result: Extract<UploadResult, { ok: false }>): string {
-  if (result.response) return result.response.message;
-  if (result.status === 404) {
-    return "Your Substratum instance needs updating to save screenshots and recordings.";
-  }
-  if (result.status === 413) {
-    return "Your instance, or a proxy in front of it, refused a file this large.";
-  }
-  if (result.status === null) return "Couldn't reach your instance.";
-  return `Your instance answered ${result.status}. If it sits behind a proxy, that is usually where to look.`;
 }
 
 async function isRecording(): Promise<boolean> {

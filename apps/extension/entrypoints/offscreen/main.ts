@@ -5,7 +5,7 @@ import type {
   OffscreenEvent,
   OffscreenMessage,
   RecordingEnd,
-  UploadResult,
+  Recovery,
 } from "@/lib/messages";
 
 /**
@@ -40,13 +40,23 @@ type Recording = {
   page: CapturePage;
 };
 
-type FailedUpload = Extract<UploadResult, { ok: false }>;
-
 let recording: Recording | null = null;
 
-browser.runtime.onMessage.addListener((message: OffscreenMessage) => {
+/**
+ * Set from a start request until its recorder is running, so a second start in
+ * that window is turned away rather than starting a recorder of its own.
+ */
+let starting: { stopRequested: boolean } | null = null;
+
+/** Captures that failed to upload, kept for the recovery page. */
+const recoveries = new Map<string, Recovery>();
+
+browser.runtime.onMessage.addListener((message: OffscreenMessage, _sender, sendResponse) => {
   if (message?.target !== "offscreen") return;
   switch (message.type) {
+    case "recovery":
+      sendResponse(recoveries.get(message.id) ?? null);
+      return;
     case "record-start":
       void startRecording(message);
       return;
@@ -62,7 +72,9 @@ browser.runtime.onMessage.addListener((message: OffscreenMessage) => {
 async function startRecording(
   message: Extract<OffscreenMessage, { type: "record-start" }>,
 ): Promise<void> {
-  if (recording) return;
+  if (recording || starting) return;
+  const start = { stopRequested: false };
+  starting = start;
 
   let stream: MediaStream;
   try {
@@ -84,7 +96,16 @@ async function startRecording(
       } as MediaTrackConstraints,
     });
   } catch {
+    starting = null;
     emit({ target: "background", type: "recording-ended", reason: "failed" });
+    return;
+  }
+  starting = null;
+
+  // Stopped before anything was recorded.
+  if (start.stopRequested) {
+    for (const track of stream.getTracks()) track.stop();
+    emit({ target: "background", type: "recording-ended", reason: "stopped" });
     return;
   }
 
@@ -140,6 +161,10 @@ async function startRecording(
 }
 
 function stopRecording(end: RecordingEnd): void {
+  if (starting) {
+    starting.stopRequested = true;
+    return;
+  }
   const current = recording;
   if (!current || current.recorder.state === "inactive") return;
   if (current.end === "stopped") current.end = end;
@@ -168,13 +193,11 @@ async function upload(
   form.set("sourcePageTitle", page.title);
   form.set("files", blob, filename);
 
-  const failed = (response: FailedUpload["response"], status: number | null) =>
-    emit({
-      target: "background",
-      type: "uploaded",
-      media,
-      result: { ok: false, response, status, fileUrl: URL.createObjectURL(blob), filename },
-    });
+  const failed = (reason: string) => {
+    const recoveryId = crypto.randomUUID();
+    recoveries.set(recoveryId, { media, fileUrl: URL.createObjectURL(blob), filename, reason });
+    emit({ target: "background", type: "uploaded", media, result: { ok: false, recoveryId } });
+  };
 
   try {
     // Multipart form data keeps this a "simple" request: no CORS preflight.
@@ -188,10 +211,21 @@ async function upload(
       emit({ target: "background", type: "uploaded", media, result: { ok: true } });
       return;
     }
-    failed(body && !body.ok ? body : null, response.status);
+    failed(body && !body.ok ? body.message : whyUploadFailed(response.status));
   } catch {
-    failed(null, null);
+    failed("Couldn't reach your instance.");
   }
+}
+
+/** For an answer that isn't ours to read a message from. */
+function whyUploadFailed(status: number): string {
+  if (status === 404) {
+    return "Your Substratum instance needs updating to save screenshots and recordings.";
+  }
+  if (status === 413) {
+    return "Your instance, or a proxy in front of it, refused a file this large.";
+  }
+  return `Your instance answered ${status}. If it sits behind a proxy, that is usually where to look.`;
 }
 
 /** Null when the answer isn't ours — a proxy's error page, or an older instance's 404. */

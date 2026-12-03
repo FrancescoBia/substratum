@@ -1,9 +1,8 @@
-import type { CaptureResponse } from "@repo/shared";
-
 /**
  * Messages between the popup, the background worker and the offscreen
- * document that records and uploads. Only the background worker talks to the
- * offscreen document, and only the offscreen document holds capture bytes.
+ * document that records and uploads. Only the offscreen document holds capture
+ * bytes; the background worker drives it, and the recovery page asks it for a
+ * capture that failed to upload.
  */
 
 export type CaptureMedia = "screenshot" | "recording";
@@ -38,7 +37,8 @@ export type OffscreenMessage =
       dataUrl: string;
       instance: string;
       page: CapturePage;
-    };
+    }
+  | { target: "offscreen"; type: "recovery"; id: string };
 
 /** Offscreen → background. */
 export type OffscreenEvent =
@@ -52,18 +52,21 @@ export type OffscreenEvent =
   | { target: "background"; type: "recording-ended"; reason: RecordingEnd };
 
 /**
- * How an upload went. A failed one carries a blob: URL for the file, which the
- * offscreen document keeps alive so the recovery page can offer it.
+ * How an upload went. A failed one is kept by the offscreen document under
+ * `recoveryId`, for the recovery page to ask for — the page is handed only
+ * the id, never the file's URL or the reason, so nothing it shows comes from
+ * its own address.
  */
-export type UploadResult =
-  | { ok: true }
-  | {
-      ok: false;
-      response: Extract<CaptureResponse, { ok: false }> | null;
-      status: number | null;
-      fileUrl: string;
-      filename: string;
-    };
+export type UploadResult = { ok: true } | { ok: false; recoveryId: string };
+
+/** A capture that couldn't be uploaded, as the recovery page offers it. */
+export type Recovery = {
+  media: CaptureMedia;
+  /** A blob: URL the offscreen document keeps alive. */
+  fileUrl: string;
+  filename: string;
+  reason: string;
+};
 
 /** Why a recording stopped, when it wasn't the Owner who stopped it. */
 export type RecordingEnd = "stopped" | "size-cap" | "tab-gone" | "failed";

@@ -32,6 +32,13 @@ export type CaptureResponse =
 
 export const CAPTURE_ENDPOINT = "/api/capture";
 
+/**
+ * Where the extension sends a screenshot or recording it made itself, as
+ * multipart form data: the file under `files`, plus `sourcePageUrl` and
+ * `sourcePageTitle`. Answers with a {@link CaptureResponse}.
+ */
+export const CAPTURE_UPLOAD_ENDPOINT = "/api/capture/upload";
+
 /** Largest image we will store. */
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 

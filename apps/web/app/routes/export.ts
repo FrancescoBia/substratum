@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import { requireOwnerSession } from "~/auth/session.server";
-import { buildManifest, createExportArchive } from "~/lib/export.server";
+import { buildExport, createExportArchive } from "~/lib/export.server";
 import type { Route } from "./+types/export";
 
 /** substratum-export-2026-07-31.zip */
@@ -19,8 +19,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   await requireOwnerSession(request);
 
   const exportedAt = new Date();
-  const manifest = await buildManifest(exportedAt);
-  const archive = createExportArchive(manifest);
+  const archive = createExportArchive(await buildExport(exportedAt));
 
   // No Content-Length: the size isn't known until the archive is built, and
   // buffering it to find out would defeat streaming.

@@ -31,4 +31,5 @@ export default [
 
   route("api/session", "routes/api.session.ts"),
   route("api/capture", "routes/api.capture.ts"),
+  route("api/capture/upload", "routes/api.capture.upload.ts"),
 ] satisfies RouteConfig;

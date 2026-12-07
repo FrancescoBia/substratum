@@ -1,6 +1,6 @@
 {
   "name": "@repo/extension",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Save images and videos to your Substratum library",
   "type": "module",

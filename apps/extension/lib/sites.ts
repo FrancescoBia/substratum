@@ -123,6 +123,18 @@ export async function toggleSiteFix(tab: { id?: number; url?: string }): Promise
   return { kind: "on" };
 }
 
+/** Whether the fix is on for the site at `url`, listed or added. */
+export async function isSiteFixOn(url: string | undefined): Promise<boolean> {
+  const origin = url ? toOrigin(url) : null;
+  if (!origin) return false;
+  for (const site of SITES) {
+    if (site.matches.some((match) => patternCovers(match, origin)) && (await isSiteEnabled(site))) {
+      return true;
+    }
+  }
+  return (await getAddedSites()).includes(origin);
+}
+
 let syncing = Promise.resolve();
 
 /**

@@ -110,3 +110,9 @@ jobs:
       - run: |
           docker run --rm --entrypoint ffmpeg substratum:ci -version | head -1
           docker run --rm --entrypoint ffprobe substratum:ci -version | head -1
+
+      # The e2e suite runs the dev server over plain http, so only this starts the
+      # shipped image and signs in as a browser behind a TLS proxy would.
+      - run: |
+          docker run -d --name smoke -p 3000:3000 substratum:ci
+          node scripts/smoke-test.mjs http://localhost:3000 || { docker logs smoke; exit 1; }

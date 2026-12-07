@@ -83,4 +83,4 @@ EXPOSE 3000
 # pnpm's shims are /bin/sh wrappers, so `node` on one is a syntax error. Going
 # through pnpm instead would work but adds a package-manager process to every
 # container start.
-CMD ["node", "./node_modules/@react-router/serve/dist/cli.js", "./build/server/index.js"]
+CMD ["node", "--import", "./server/proxy-origin.ts", "./node_modules/@react-router/serve/dist/cli.js", "./build/server/index.js"]

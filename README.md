@@ -297,6 +297,10 @@ to see these. What each error usually means:
 
 ### Behind a reverse proxy
 
+The proxy can handle HTTPS and talk to the app over plain HTTP, but it has to pass
+the `Host` header through, or sign-in is rejected as cross-site. Caddy does that by
+default; nginx needs `proxy_set_header Host $host;`.
+
 Uploads go up as one request per file, and proxies cap request bodies — check
 yours allows the largest file you'll upload: 50 MB for an image, 95 MB for a
 video.

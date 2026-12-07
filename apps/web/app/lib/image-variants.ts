@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 /**
  * The shape of the derivatives `ingest.server.ts` writes, in the one place both
  * sides can read it. The edges are a storage decision, but the components that
@@ -37,4 +39,25 @@ export function fullSizeSrcSet(image: {
   const mediumWidth = variantWidth(image.width, image.height, MEDIUM_EDGE);
   if (image.width <= mediumWidth) return undefined;
   return `/img/${image.id}/medium ${mediumWidth}w, /img/${image.id}/original ${image.width}w`;
+}
+
+/**
+ * Fits an Image inside a box of `maxWidth` by `maxHeight` (any CSS lengths),
+ * without ever showing it larger than its own pixels: at most one image pixel
+ * per CSS pixel, as a browser shows a file opened on its own. A retina display
+ * still upscales a small image 2×, but by the same amount it upscales
+ * everything else, so it reads as its true size next to the rest of the UI.
+ *
+ * Only the width is set; `aspect-ratio` gives the height, so the box is known
+ * before a byte of the image has loaded and never letterboxes.
+ */
+export function naturalFit(
+  image: { width: number; height: number },
+  maxWidth: string,
+  maxHeight: string,
+): CSSProperties {
+  return {
+    width: `min(${image.width}px, ${maxWidth}, ${maxHeight} * ${image.width} / ${image.height})`,
+    aspectRatio: `${image.width} / ${image.height}`,
+  };
 }

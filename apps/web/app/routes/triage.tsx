@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Link, redirect, useNavigate, useRouteLoaderData, useSearchParams } from "react-router";
 import { requireOwnerSession } from "~/auth/session.server";
 import { DETAIL_PARAM, AssetEditorForm, useAssetEditor } from "~/components/asset-editor";
-import { fullSizeSrcSet } from "~/lib/image-variants";
+import { fullSizeSrcSet, naturalFit } from "~/lib/image-variants";
 import { listUntriaged, type ImageDetail } from "~/lib/library.server";
 import { countLabel } from "~/lib/media";
 import type { loader as libraryLoader } from "~/routes/library";
@@ -126,7 +126,7 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
       </ViewHeader>
 
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_360px]">
-        <div className="flex h-[45svh] items-center justify-center overflow-hidden p-4 sm:p-6 lg:h-auto">
+        <div className="flex h-[45svh] items-center justify-center overflow-hidden p-4 [container-type:size] sm:p-6 lg:h-auto">
           {current.kind === "video" ? (
             <video
               key={current.id}
@@ -153,7 +153,8 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
               sizes="100vw"
               alt=""
               draggable={false}
-              className="max-h-full max-w-full rounded-lg object-contain shadow-lg"
+              style={naturalFit(current, "100cqw", "100cqh")}
+              className="rounded-lg shadow-lg"
             />
           )}
         </div>

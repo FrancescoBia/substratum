@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { naturalFit } from "~/lib/image-variants";
 import type { LightboxImage } from "./lightbox";
 
 /**
@@ -28,19 +29,16 @@ const MAX_WIDTH = "(100cqw - 2 * (var(--peek) + var(--gap)))";
 
 /**
  * Every image is fitted to the same box — as tall as the stage, and no wider
- * than `MAX_WIDTH` — so its size is known from its dimensions before a byte of
- * it has loaded. All of it is in terms of the stage (`cqw`, `cqh`), `--peek`
+ * than `MAX_WIDTH` — but never past its own pixel size (see `naturalFit`), so
+ * its size is known from its dimensions before a byte of it has loaded. All of it is in terms of the stage (`cqw`, `cqh`), `--peek`
  * (how much of a neighbour shows) and `--gap` (the space between two images).
  */
 export function slotSize(image: LightboxImage): CSSProperties {
-  return {
-    width: `min(calc${MAX_WIDTH}, calc(100cqh * ${image.width} / ${image.height}))`,
-    aspectRatio: `${image.width} / ${image.height}`,
-  };
+  return naturalFit(image, `calc${MAX_WIDTH}`, "100cqh");
 }
 
 function fittedHeight(image: LightboxImage): string {
-  return `min(${MAX_WIDTH} * ${image.height} / ${image.width}, 100cqh)`;
+  return `min(${MAX_WIDTH} * ${image.height} / ${image.width}, 100cqh, ${image.height}px)`;
 }
 
 /**

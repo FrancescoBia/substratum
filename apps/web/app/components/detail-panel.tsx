@@ -1,6 +1,7 @@
 import { Button } from "@repo/ui/components/button";
 import { XIcon } from "lucide-react";
 import { AssetEditorForm, useAssetEditor } from "~/components/asset-editor";
+import { naturalFit } from "~/lib/image-variants";
 import type { ImageDetail } from "~/lib/library.server";
 
 export { DETAIL_PARAM } from "~/components/asset-editor";
@@ -68,13 +69,14 @@ export function DetailPanelBody({
               href={`/img/${image.id}/original`}
               target="_blank"
               rel="noreferrer"
-              className="md:hidden"
+              className="block md:hidden"
             >
               <img
                 src={`/img/${image.id}/medium`}
                 alt={image.displayTitle ?? ""}
                 draggable={false}
-                className="bg-muted max-h-48 w-full rounded-lg object-contain"
+                style={naturalFit(image, "100%", "12rem")}
+                className="bg-muted mx-auto rounded-lg"
               />
             </a>
           )}

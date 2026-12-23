@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
 import Database from "better-sqlite3";
 import { resetLibrary, uploadImages, visibleImageIds } from "./helpers";
+import { expect, test } from "./test";
 
 const DATA_DIR = ".playwright-data";
 

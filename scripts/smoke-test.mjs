@@ -47,6 +47,7 @@ const library = await fetch(new URL("/", base), {
   redirect: "manual",
 });
 assert.equal(library.status, 200, `the library answered ${library.status}`);
+assert.match(library.headers.get("content-security-policy") ?? "", /'nonce-/);
 
 const foreign = await post("/login.data", owner, "https://elsewhere.test");
 assert.equal(foreign.status, 400, `a cross-site sign-in answered ${foreign.status}`);

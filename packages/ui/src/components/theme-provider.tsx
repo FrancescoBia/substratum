@@ -33,7 +33,8 @@ const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
 export function ThemeScript({
   defaultTheme = DEFAULT_THEME,
   storageKey = STORAGE_KEY,
-}: Omit<ThemeProviderProps, "children"> = {}) {
+  nonce,
+}: Omit<ThemeProviderProps, "children"> & { nonce?: string } = {}) {
   const script = `(function () {
   try {
     var theme = localStorage.getItem(${JSON.stringify(storageKey)}) || ${JSON.stringify(defaultTheme)};
@@ -47,7 +48,10 @@ export function ThemeScript({
   }
 })();`;
 
-  return <script dangerouslySetInnerHTML={{ __html: script }} />;
+  return (
+    // Browsers hide the nonce once the page has loaded, so it never matches.
+    <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: script }} />
+  );
 }
 
 export function ThemeProvider({

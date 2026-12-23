@@ -332,6 +332,17 @@ video.
 
 When a proxy refuses an upload, the app says so rather than reporting a bare 413.
 
+The app sends its own security headers, including a `Content-Security-Policy` that only
+allows what the app itself serves. Two things follow from that:
+
+- Other sites can't embed your instance in a frame, published boards included.
+- Scripts a proxy adds to pages are blocked, such as Cloudflare's automatic Web Analytics.
+  The app works without them.
+
+It doesn't send `Strict-Transport-Security`, because it can't tell whether your address
+always has HTTPS. If it does, set that at the proxy. Caddy and nginx both leave it off by
+default.
+
 The [limit on failed sign-ins](#failed-sign-ins) needs no proxy setup. It doesn't use IP
 addresses, so it ignores `X-Forwarded-For`.
 

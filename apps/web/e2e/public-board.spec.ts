@@ -1,6 +1,6 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
 import { createBoard, resetLibrary, uploadImages } from "./helpers";
+import { expect, test } from "./test";
 
 test.beforeEach(async ({ request }) => {
   await resetLibrary(request);

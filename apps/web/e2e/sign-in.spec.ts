@@ -1,5 +1,6 @@
-import { expect, test, type APIRequestContext, type Browser } from "@playwright/test";
+import type { APIRequestContext, Browser } from "@playwright/test";
 import { OWNER, STORAGE_STATE } from "./helpers";
+import { expect, test } from "./test";
 
 async function signIn(request: APIRequestContext, email: string, password: string) {
   const response = await request.post("/login", { form: { email, password }, maxRedirects: 0 });

@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "@playwright/test";
 import { createBoard, resetLibrary, uploadImages } from "./helpers";
+import { expect, test } from "./test";
 
 /**
  * `/img/:id/original` answers byte ranges, because that is how a browser plays

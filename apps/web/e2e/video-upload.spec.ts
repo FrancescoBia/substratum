@@ -1,6 +1,5 @@
 import { readdir } from "node:fs/promises";
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "@playwright/test";
 import { MAX_VIDEO_BYTES } from "@repo/shared";
 import { unzipSync } from "fflate";
 import sharp from "sharp";
@@ -15,6 +14,7 @@ import {
   video,
 } from "./helpers";
 import type { Manifest } from "~/lib/export.server";
+import { expect, test } from "./test";
 
 /**
  * Videos come in through the same upload as images, and are told apart by

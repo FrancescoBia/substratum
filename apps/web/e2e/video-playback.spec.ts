@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
 import { createBoard, png, resetLibrary, uploadFile, video } from "./helpers";
+import { expect, test } from "./test";
 
 /**
  * How videos show up once stored: marked in every grid, playing on hover, and

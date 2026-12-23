@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import {
   captureImage,
   createBoard,
@@ -14,6 +13,7 @@ import {
   uploadImages,
   visibleImageIds,
 } from "./helpers";
+import { expect, test } from "./test";
 
 // One instance and one database are shared, so each test clears the library
 // first — otherwise counts depend on which tests ran before.

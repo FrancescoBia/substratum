@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import {
   closeDetailsAndViewer,
   createBoard,
@@ -9,6 +8,7 @@ import {
   uploadImages,
   video,
 } from "./helpers";
+import { expect, test } from "./test";
 
 const SHOTS = "screenshots";
 

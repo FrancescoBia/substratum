@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { dbPath } from "~/lib/config.server";
+import { dbPath, snapshotsDir } from "~/lib/config.server";
 import { migrateDatabase } from "./migrate.server";
 import * as schema from "./schema";
 
@@ -12,7 +12,7 @@ import * as schema from "./schema";
 function connect() {
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");
-  migrateDatabase(sqlite, "./drizzle");
+  migrateDatabase(sqlite, { migrationsFolder: "./drizzle", snapshotsDir });
 
   return drizzle(sqlite, { schema });
 }

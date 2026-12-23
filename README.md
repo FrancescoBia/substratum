@@ -329,6 +329,11 @@ Database migrations run automatically on startup. They only run forwards: once a
 newer version has migrated the database, an older image may refuse to start on it.
 Release notes flag every release that includes a migration.
 
+Before migrating, the app saves a copy of the database in `snapshots/` in the `data`
+volume and logs where it is. If it can't, it stops without changing anything. The
+newest three are kept. They hold the database only, not your images, and sit on the
+same disk, so they're a way back from a bad upgrade rather than a backup.
+
 #### Choosing a version
 
 `:latest` moves to each new release. If you'd rather choose when to upgrade, set
@@ -346,6 +351,24 @@ Stop the app, restore the `data` volume from the backup you took before upgradin
 then set the `image:` line to the previous version and run `docker compose up -d`.
 If the release you're leaving didn't include a migration, you can skip restoring
 the backup.
+
+Without a backup, use the snapshot the app took before migrating. It undoes everything
+since the upgrade: boards, tags and notes go back to how they were, and anything saved
+since is missing from the library. Stop the app and find the newest snapshot:
+
+```bash
+docker compose stop app
+docker compose run --rm --no-deps app ls /data/snapshots
+```
+
+Put it in place of the database, using its name in the command below. The `-wal` and
+`-shm` files belong to the database being replaced, so they have to go too:
+
+```bash
+docker compose run --rm --no-deps app sh -c 'cd /data && rm -f library.db-wal library.db-shm && cp snapshots/library-<date>.db library.db'
+```
+
+Then set the `image:` line to the previous version and run `docker compose up -d`.
 
 If you build the image yourself from this repo rather than pulling it, use:
 

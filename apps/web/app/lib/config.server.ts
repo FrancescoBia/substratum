@@ -29,6 +29,8 @@ if (!process.env.SUBSTRATUM_SKIP_ENV_FILE && existsSync(".env")) process.loadEnv
 export const dataDir = resolve(process.env.SUBSTRATUM_DATA_DIR ?? "./data");
 export const dbPath = join(dataDir, "library.db");
 export const imagesDir = join(dataDir, "images");
+/** Copies of the database, taken before an upgrade changes it. */
+export const snapshotsDir = join(dataDir, "snapshots");
 /**
  * Where an upload is spooled while it is checked, before it is stored or thrown
  * away. Inside the data volume rather than the OS temp dir: a container's /tmp

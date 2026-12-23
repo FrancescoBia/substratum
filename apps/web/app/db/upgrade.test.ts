@@ -79,10 +79,10 @@ function git(...args: string[]): string {
 function databaseFrom(release: string): Database.Database {
   const folder = join(root, "release");
   mkdirSync(folder);
-  const archive = execFileSync("git", ["archive", `${release}:apps/web/drizzle`], {
-    cwd: "../..",
-  });
-  execFileSync("tar", ["-x", "-C", folder], { input: archive });
+  // Through a file, because piping the archive into tar has failed with EPIPE.
+  const archive = join(root, "release.tar");
+  execFileSync("git", ["archive", "-o", archive, `${release}:apps/web/drizzle`], { cwd: "../.." });
+  execFileSync("tar", ["-xf", archive, "-C", folder]);
 
   const sqlite = new Database(join(root, "library.db"));
   sqlite.pragma("journal_mode = WAL");

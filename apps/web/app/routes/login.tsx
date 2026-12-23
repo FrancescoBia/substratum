@@ -1,7 +1,6 @@
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { Label } from "@repo/ui/components/label";
-import { eq } from "drizzle-orm";
 import {
   ArrowRightIcon,
   ChevronRightIcon,
@@ -12,14 +11,24 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Form, data, redirect, useNavigation } from "react-router";
-import { verifyPassword } from "~/auth/password.server";
-import { createSession, getOwner, getOwnerFromSession } from "~/auth/session.server";
+import { credentialsMatch } from "~/auth/password.server";
+import {
+  getKnownBrowser,
+  getOwner,
+  getOwnerFromSession,
+  signInHeaders,
+} from "~/auth/session.server";
+import { signInSucceeded, startSignIn } from "~/auth/sign-in-limit.server";
 import { AuthShell } from "~/components/auth-shell";
-import { db, schema } from "~/db/index.server";
 import type { Route } from "./+types/login";
 
 export function meta() {
   return [{ title: "Sign in to Substratum" }];
+}
+
+/** Without this, React Router leaves the action's `Retry-After` off the page. */
+export function headers({ actionHeaders }: Route.HeadersArgs) {
+  return actionHeaders;
 }
 
 /** Only ever redirect within this app — never to an attacker-supplied host. */
@@ -43,14 +52,31 @@ export async function action({ request }: Route.ActionArgs) {
   const password = String(form.get("password") ?? "");
   const next = safeNext(String(form.get("next") ?? "/"));
 
-  const [owner] = await db.select().from(schema.owner).where(eq(schema.owner.email, email));
+  const owner = await getOwner();
+  if (!owner) throw redirect("/setup");
 
-  // Same message either way, so this can't be used to discover the email.
-  const failure = data({ error: "Wrong email or password." }, { status: 400 });
-  if (!owner) return failure;
-  if (!(await verifyPassword(owner.passwordHash, password))) return failure;
+  const browserId = await getKnownBrowser(request);
+  const wait = startSignIn(browserId);
+  if (wait > 0) {
+    return data(
+      { error: `Too many failed sign-ins. Try again in ${formatWait(wait)}.` },
+      { status: 429, headers: { "Retry-After": String(Math.ceil(wait / 1000)) } },
+    );
+  }
 
-  return redirect(next, { headers: { "Set-Cookie": await createSession() } });
+  if (!(await credentialsMatch(owner, email, password))) {
+    // Same message either way, so this can't be used to discover the email.
+    return data({ error: "Wrong email or password." }, { status: 400 });
+  }
+
+  signInSucceeded(browserId);
+  return redirect(next, { headers: await signInHeaders(browserId) });
+}
+
+function formatWait(ms: number): string {
+  const seconds = Math.ceil(ms / 1000);
+  const [amount, unit] = seconds < 60 ? [seconds, "second"] : [Math.ceil(seconds / 60), "minute"];
+  return `${amount} ${unit}${amount === 1 ? "" : "s"}`;
 }
 
 export default function Login({ loaderData, actionData }: Route.ComponentProps) {

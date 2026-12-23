@@ -332,6 +332,9 @@ video.
 
 When a proxy refuses an upload, the app says so rather than reporting a bare 413.
 
+The [limit on failed sign-ins](#failed-sign-ins) needs no proxy setup. It doesn't use IP
+addresses, so it ignores `X-Forwarded-For`.
+
 ### Upgrading
 
 Check the [release notes](https://github.com/FrancescoBia/substratum/releases) first, then
@@ -403,6 +406,21 @@ docker compose up -d --build
 Plain `docker compose up -d` reuses the existing image even when the Dockerfile
 has changed, which produces confusing failures — a container whose internals
 don't match the compose file it was started from.
+
+### Failed sign-ins
+
+After five failed sign-ins, the next attempt has to wait 30 seconds. The wait doubles with
+each failure, up to 15 minutes. Signing in clears the count, and so does an hour without an
+attempt.
+
+Each browser you've signed in with has its own count, so someone guessing your password
+can't lock you out of it. All other browsers share one count. If a new browser says there
+were too many failed sign-ins and they weren't yours, someone is guessing. You can:
+
+- use a browser you've signed in with before
+- restart the app, which clears the counts, and sign in right away:
+  `docker compose restart app`
+- block whoever it is at your proxy or firewall
 
 ### Forgotten password
 

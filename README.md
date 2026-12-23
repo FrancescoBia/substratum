@@ -347,28 +347,36 @@ the `image:` line in your compose file to one of these instead:
 
 #### Rolling back
 
-Stop the app, restore the `data` volume from the backup you took before upgrading,
-then set the `image:` line to the previous version and run `docker compose up -d`.
-If the release you're leaving didn't include a migration, you can skip restoring
-the backup.
+If the release you're leaving didn't include a migration, set the `image:` line to the
+previous version and run `docker compose up -d`. That's all.
 
-Without a backup, use the snapshot the app took before migrating. It undoes everything
+If it did, the database has to go back too. With a backup from before the upgrade, set
+the `image:` line to the previous version and follow [Restoring](#restoring).
+
+Without one, use the snapshot the app took before migrating. It undoes everything
 since the upgrade: boards, tags and notes go back to how they were, and anything saved
-since is missing from the library. Stop the app and find the newest snapshot:
+since is missing from the library. First set the `image:` line to the previous version,
+then stop the app and check the snapshot is there:
 
 ```bash
 docker compose stop app
 docker compose run --rm --no-deps app ls /data/snapshots
 ```
 
-Put it in place of the database, using its name in the command below. The `-wal` and
-`-shm` files belong to the database being replaced, so they have to go too:
+This puts the newest one in place, and moves the current database to `replaced/` rather
+than deleting it:
 
 ```bash
-docker compose run --rm --no-deps app sh -c 'cd /data && rm -f library.db-wal library.db-shm && cp snapshots/library-<date>.db library.db'
+docker compose run --rm --no-deps app sh -c 'cd /data && cp "$(ls snapshots/library-*.db | tail -1)" restored.db && mkdir replaced && mv library.db* replaced/ && mv restored.db library.db'
+docker compose up -d
 ```
 
-Then set the `image:` line to the previous version and run `docker compose up -d`.
+Once everything looks right, delete the replaced database. It has to be gone before you
+can roll back this way again:
+
+```bash
+docker compose exec app rm -r /data/replaced
+```
 
 If you build the image yourself from this repo rather than pulling it, use:
 
@@ -390,18 +398,86 @@ It asks for a new password and signs out every existing session.
 
 ### Backups
 
-The whole instance is one volume, unless you've moved images to a bucket — see
-the caveat above, which makes that two things to back up rather than one. Either
-snapshot the volume, or copy the database out with SQLite's backup command and
-archive the images directory alongside it.
+The whole instance is one volume, unless you've moved images to a bucket, which makes
+that [two things to back up](#with-a-bucket) rather than one.
 
-With a bucket, **back up the database first, then the bucket.** The two copies
-are never taken at the same instant, and the app always stores an image's bytes
-before it records the image in the database. In that order, every image in the
-database backup is guaranteed to be in the bucket backup, and the worst case is
-a few stray files in the bucket backup that nothing points at, which do no harm.
-The other way round, an image saved between the two copies ends up in the
-database backup without its bytes, and shows as broken after a restore.
+Don't copy `library.db` on its own while the app is running: recent changes, sometimes
+all of them, are still in the `library.db-wal` file next to it.
+
+#### Backing up
+
+Run this in the folder with your `docker-compose.yml`. It stops the app for as long as
+the copy takes and writes the whole volume to one file:
+
+```bash
+docker compose stop app
+docker compose run --rm --no-deps -T app tar -czf - -C /data . > substratum-backup.tar.gz
+docker compose start app
+```
+
+Keep that file somewhere other than this machine, along with a copy of your
+`docker-compose.yml` and any `.env` beside it. It holds your images, password hash and
+session key, so treat it as private.
+
+#### Restoring
+
+Restore into an empty volume, using the version that made the backup or a newer one.
+
+- **On a new machine**, put `docker-compose.yml` and the backup in a folder. Don't start
+  the app yet: that would create a new, empty library in the volume.
+- **To replace the library you have**, run `docker compose stop app`, then rename the
+  volume in both places in `docker-compose.yml`, from `data` to `data-restored`, say. The
+  old volume stays as it was, in case you need it.
+
+Then:
+
+```bash
+docker compose run --rm --no-deps -T app tar -xzkf - -C /data < substratum-backup.tar.gz
+docker compose up -d
+```
+
+Sign in with the same password as before. If `tar` says `File exists`, the volume wasn't
+empty: give it a new name and run both commands again.
+
+If you put the files in the volume some other way and the app stops with `EACCES` or
+`permission denied`, they belong to the wrong user. The app runs as `node`:
+
+```bash
+docker compose run --rm --no-deps --user root app chown -R node:node /data
+```
+
+#### With a bucket
+
+**Back up the database first, then the bucket.** Run the commands in
+[Backing up](#backing-up), then copy the bucket, for example with
+[rclone](https://rclone.org/s3/):
+
+```bash
+rclone copy my-remote:my-bucket substratum-bucket-backup
+```
+
+The two copies are never taken at the same instant, and the app always stores an image's
+bytes before it records the image in the database. In that order, every image in the
+database backup is also in the bucket backup, unless you deleted it permanently in
+between, and the worst case is a few stray files that nothing points at, which do no
+harm. The other way round, an image saved between the two copies ends up in the database
+backup without its bytes, and shows as broken after a restore.
+
+`rclone copy` never deletes from the backup, so one bucket backup works with older
+database backups too. It also means images you delete permanently stay in it.
+
+To restore:
+
+- **If the bucket is still there**, follow [Restoring](#restoring) with the same bucket
+  settings. That's all.
+- **If the bucket is gone too**, create a new one and copy everything back, `_substratum/`
+  included. Then point the bucket settings at it and follow [Restoring](#restoring).
+
+  ```bash
+  rclone copy substratum-bucket-backup my-remote:my-new-bucket
+  ```
+
+#### Export all
 
 **Export all** in the sidebar downloads a zip of your original images plus a
 `manifest.json` describing where each came from and how you'd organized it —

@@ -119,3 +119,6 @@ jobs:
       - run: |
           docker run -d --name smoke -p 3000:3000 substratum:ci
           node scripts/smoke-test.mjs http://localhost:3000 || { docker logs smoke; exit 1; }
+
+      # Runs the README's backup and restore commands, so they keep working.
+      - run: node scripts/restore-test.mjs substratum:ci

@@ -24,11 +24,13 @@ export function DetailPanelBody({
   boards,
   allTags,
   onClose,
+  onTrashed,
 }: {
   image: ImageDetail;
   boards: Board[];
   allTags: Tag[];
   onClose: () => void;
+  onTrashed: () => void;
 }) {
   const editor = useAssetEditor(image);
 
@@ -38,7 +40,7 @@ export function DetailPanelBody({
       boards={boards}
       allTags={allTags}
       onSubmit={editor.submit}
-      onTrashed={onClose}
+      onTrashed={onTrashed}
       header={
         <>
           <div className="flex items-center justify-between gap-2">

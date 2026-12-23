@@ -411,6 +411,37 @@ test.describe("Detail panel", () => {
     await expect(note).toHaveValue("1");
   });
 
+  // The router applies an animated navigation only once the browser is ready to
+  // animate, overwriting whatever loaded in between with what it had before.
+  test("a trashed image stays gone when the browser is slow to animate", async ({
+    page,
+    request,
+  }) => {
+    await uploadImages(request, 2);
+    await page.addInitScript(() => {
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (update) =>
+        start(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await (update as () => Promise<void>)();
+        });
+    });
+    await page.goto("/");
+
+    await openDetails(page);
+    const trashed = page.waitForResponse((response) => response.request().method() === "POST");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Move to Trash/ })
+      .click();
+    await trashed;
+    // It leaves at first either way, so give it time to come back.
+    await page.waitForTimeout(1000);
+
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page.locator("main img")).toHaveCount(1);
+  });
+
   test("trashing removes it from the Stream and it can be restored", async ({ page, request }) => {
     await uploadImages(request, 2);
     await page.goto("/");

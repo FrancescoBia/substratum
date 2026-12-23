@@ -145,6 +145,20 @@ export function ImageGrid({
     });
   }
 
+  // Not a view transition: the router holds one's page state until the browser is
+  // ready to animate, then applies it over anything newer. The refresh after
+  // trashing lands in that gap, so the trashed Image would come back.
+  function closeAfterTrashing() {
+    const params = new URLSearchParams(location.search);
+    params.delete(DETAIL_PARAM);
+    params.delete(LIGHTBOX_PARAM);
+    const query = params.toString();
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, {
+      preventScrollReset: true,
+      replace: true,
+    });
+  }
+
   // The selection is loaded by the library layout, not per view, so the panel
   // works identically from the Stream, a Board and a Tag. Read from there rather
   // than threaded through three routes that have no other use for it.
@@ -159,6 +173,7 @@ export function ImageGrid({
         boards={library.boards}
         allTags={library.tags}
         onClose={closeDetails}
+        onTrashed={closeAfterTrashing}
       />
     ) : null;
 

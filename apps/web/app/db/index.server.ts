@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { dbPath } from "~/lib/config.server";
+import { migrateDatabase } from "./migrate.server";
 import * as schema from "./schema";
 
 /**
@@ -12,11 +12,9 @@ import * as schema from "./schema";
 function connect() {
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
+  migrateDatabase(sqlite, "./drizzle");
 
-  const database = drizzle(sqlite, { schema });
-  migrate(database, { migrationsFolder: "./drizzle" });
-  return database;
+  return drizzle(sqlite, { schema });
 }
 
 // Vite dev-server module reloads would otherwise open a new connection (and

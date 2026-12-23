@@ -3,7 +3,9 @@ import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Input } from "@repo/ui/components/input";
 import { Label } from "@repo/ui/components/label";
+import { Switch } from "@repo/ui/components/switch";
 import { useEffect, useState } from "react";
+import { isBetaOn, onBetaChanged, setBetaOn } from "@/lib/beta";
 import {
   getInstanceUrl,
   hasPermission,
@@ -151,6 +153,7 @@ export function Options() {
         )}
 
         <SiteFixes />
+        <BetaFeatures />
       </div>
     </main>
   );
@@ -222,6 +225,49 @@ function SiteFixes() {
     </section>
   );
 }
+/**
+ * One switch for every feature still in beta. Nothing is hidden: the list says
+ * what switching it on brings.
+ */
+function BetaFeatures() {
+  const [on, setOn] = useState(false);
+
+  useEffect(() => {
+    const refresh = () => void isBetaOn().then(setOn);
+    refresh();
+    return onBetaChanged(refresh);
+  }, []);
+
+  return (
+    <section className="mt-10">
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor="beta" className="text-sm font-semibold">
+          Try beta features
+        </Label>
+        {/* Straight from the click: switching on asks for permission. */}
+        <Switch
+          id="beta"
+          checked={on}
+          onCheckedChange={(checked) => void setBetaOn(checked).then(setOn)}
+        />
+      </div>
+      <p className="text-muted-foreground mt-1 text-sm">
+        Features that work, but aren't finished. Switching this on brings:
+      </p>
+      <ul className="text-muted-foreground mt-2 list-disc pl-5 text-sm">
+        <li>
+          <strong className="text-foreground font-medium">Screenshots and recordings</strong> of the
+          tab you're on, saved straight to your library. The toolbar icon opens a menu for them, and
+          the overlay switch moves into it. Recording asks for permission to capture tabs.
+        </li>
+      </ul>
+      <p className="text-muted-foreground mt-3 text-xs">
+        To capture with the keyboard, set shortcuts in chrome://extensions/shortcuts.
+      </p>
+    </section>
+  );
+}
+
 async function readEnabled(): Promise<Record<string, boolean>> {
   const entries = await Promise.all(
     SITES.map(async (site) => [site.id, await isSiteEnabled(site)] as const),

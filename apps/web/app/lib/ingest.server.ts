@@ -18,10 +18,11 @@ import { describeVideo } from "./video-metadata";
 
 /**
  * Where an Image came from. Null for one the Owner uploaded by hand — there is
- * no source page to record, and none is invented.
+ * no source page to record, and none is invented. A screenshot or recording of
+ * a page has the page but no image URL.
  */
 export type IngestSource = {
-  sourceImageUrl: string;
+  sourceImageUrl: string | null;
   sourcePageUrl: string;
   sourcePageTitle: string;
 } | null;

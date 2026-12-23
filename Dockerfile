@@ -6,7 +6,7 @@
 # same field CI reads, so the image can't drift onto a different pnpm. Pulled
 # out on its own so that editing anything else in package.json doesn't
 # invalidate every layer below: Docker caches the copied file by content.
-FROM node:24-bookworm-slim AS package-manager
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS package-manager
 COPY package.json /tmp/
 RUN node -p "require('/tmp/package.json').packageManager" > /package-manager
 
@@ -19,6 +19,25 @@ COPY --from=package-manager /package-manager /package-manager
 # runtime stage means the container needs network access just to start.
 RUN corepack enable && corepack install -g "$(cat /package-manager)"
 WORKDIR /app
+
+# The compiled app is the same on every architecture, so it's built on the
+# machine's own and not under emulation, where Vite can hang.
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS web
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+COPY --from=package-manager /package-manager /package-manager
+RUN corepack enable && corepack install -g "$(cat /package-manager)"
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+COPY packages/ui/package.json packages/ui/
+# None of the native modules run during the build, so none need compiling.
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @repo/web...
+COPY packages/shared packages/shared
+COPY packages/ui packages/ui
+COPY apps/web apps/web
+RUN pnpm --filter @repo/web build
 
 FROM base AS build
 # Toolchain for better-sqlite3's native build.
@@ -36,7 +55,6 @@ RUN pnpm install --frozen-lockfile --filter @repo/web...
 COPY packages/shared packages/shared
 COPY packages/ui packages/ui
 COPY apps/web apps/web
-RUN pnpm --filter @repo/web build
 
 # Build a production-only tree rather than pruning the dev one in place.
 # `pnpm install --prod` over an existing node_modules skips resolution and
@@ -69,7 +87,7 @@ COPY --from=mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98
 # `deploy` honours .gitignore, and build/ is ignored — so the compiled server
 # has to be copied in explicitly. Without this the image builds fine and then
 # fails to start, which is the worst way to find out.
-COPY --from=build /app/apps/web/build /app/build
+COPY --from=web /app/apps/web/build /app/build
 
 # The SQLite database and every stored image live here — one volume is the
 # whole instance, which is what makes the backup story a single line.

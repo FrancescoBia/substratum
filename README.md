@@ -10,8 +10,8 @@ Substratum is two pieces: a **web app** you host yourself, and a **Chrome extens
 > **Status: v1 feature-complete.** Every surface in the design is built —
 > capture, upload, boards, tags, triage, trash, export, published boards, and
 > image storage on either local disk or an S3-compatible bucket. The container
-> image is published to GHCR, but the extension isn't on the Chrome Web Store,
-> so it has to be loaded unpacked — each GitHub Release has a zip of it.
+> image is published to GHCR, and the extension is on the
+> [Chrome Web Store](https://chromewebstore.google.com/detail/substratum/ddccplpcigefckbilighclpnaacpaodn).
 
 ## How it works
 
@@ -54,8 +54,12 @@ Open <http://localhost:4677> and the first screen asks you to create your accoun
 or `http://localhost:<published port>`. The app can't see the host side of a port
 mapping, and published board links are built from it. Left unset, the app falls back
 to the origin each request arrives on (honouring `X-Forwarded-Proto` and
-`X-Forwarded-Host`), which is fine locally but a guess anywhere public — set it. Then
-install the Chrome extension, open its options, and point it at your instance URL.
+`X-Forwarded-Host`), which is fine locally but a guess anywhere public — set it.
+
+Then install the extension from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/substratum/ddccplpcigefckbilighclpnaacpaodn),
+open its options, and point it at your instance URL. You only need to
+[build it yourself](apps/extension/README.md#loading-it-unpacked) if you want to change it.
 
 By default, everything — the SQLite database and your stored images — lives in the single `data` volume. Back that up and you've backed up your whole library.
 

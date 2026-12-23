@@ -98,6 +98,12 @@ function firstHeaderValue(request: Request, name: string): string | null {
 export const extensionId =
   process.env.SUBSTRATUM_EXTENSION_ID || "ddccplpcigefckbilighclpnaacpaodn";
 
+/**
+ * Whether a capture may download from this machine or the network around it.
+ * Off, because the address comes from whatever page the owner is on.
+ */
+export const allowInternalAddresses = booleanFromEnv("SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES", false);
+
 /** How long a trashed Image stays recoverable before it is purged for good. */
 export const trashRetentionDays = numberFromEnv("SUBSTRATUM_TRASH_RETENTION_DAYS", 30);
 

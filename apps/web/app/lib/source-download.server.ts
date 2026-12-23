@@ -1,8 +1,12 @@
+import { lookup } from "node:dns";
 import { createWriteStream } from "node:fs";
+import { isIP, type LookupFunction } from "node:net";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, type CaptureErrorCode } from "@repo/shared";
+import { Agent, buildConnector, fetch, type Headers } from "undici";
+import { isInternalAddress } from "./internal-address.server";
 
 export type DownloadResult =
   | { ok: true; size: number }
@@ -24,6 +28,40 @@ const IDLE_TIMEOUT_MS = 15_000;
  */
 const DOWNLOAD_CEILING_MS = 3 * 60_000;
 
+class InternalAddressError extends Error {}
+
+/**
+ * Resolves a hostname for a connection about to be made, and fails if any of
+ * its addresses is internal. The connection uses the addresses returned here
+ * and doesn't look them up again, so DNS can't change its answer in between.
+ */
+const publicLookup: LookupFunction = (hostname, options, callback) => {
+  lookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, "");
+    if (addresses.some(({ address }) => isInternalAddress(address))) {
+      return callback(new InternalAddressError(), "");
+    }
+    if (options.all) return callback(null, addresses);
+    callback(null, addresses[0].address, addresses[0].family);
+  });
+};
+
+const connectToPublic = buildConnector({ lookup: publicLookup });
+
+/**
+ * Opens connections to public addresses only. The check sits here rather than
+ * on the URL because a redirect opens its own connection, so it covers every
+ * hop. A literal IP never reaches `publicLookup`, so it's checked on its own.
+ */
+const publicOnly = new Agent({
+  connect(options, callback) {
+    if (isIP(options.hostname) && isInternalAddress(options.hostname)) {
+      return callback(new InternalAddressError(), null);
+    }
+    connectToPublic(options, callback);
+  },
+});
+
 /**
  * Downloads the file the extension pointed us at into `path`, streaming it to
  * disk rather than holding it in memory — at up to 95 MB a video is how a
@@ -35,11 +73,15 @@ const DOWNLOAD_CEILING_MS = 3 * 60_000;
  *
  * The Referer is set to the page it was found on, which is what gets past most
  * hotlink protection. The caller owns `path` and removes it either way.
+ *
+ * The page picks the URL, not the owner, so by default it may not lead into the
+ * network this instance runs in. `allowInternal` lifts that.
  */
 export async function downloadSource(
   sourceUrl: string,
   sourcePageUrl: string,
   path: string,
+  { allowInternal = false }: { allowInternal?: boolean } = {},
 ): Promise<DownloadResult> {
   let url: URL;
   try {
@@ -81,7 +123,12 @@ export async function downloadSource(
     const response = await fetch(url, {
       redirect: "follow",
       signal: controller.signal,
-      headers: sourcePageUrl ? { Referer: sourcePageUrl } : undefined,
+      dispatcher: allowInternal ? undefined : publicOnly,
+      headers: {
+        // What Node's own fetch sends. The package would say "undici".
+        "User-Agent": "node",
+        ...(sourcePageUrl && { Referer: sourcePageUrl }),
+      },
     });
 
     if (!response.ok) {
@@ -118,7 +165,15 @@ export async function downloadSource(
       createWriteStream(path),
     );
     return { ok: true, size };
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.cause instanceof InternalAddressError) {
+      return {
+        ok: false,
+        code: "fetch-failed",
+        message:
+          "That address is on a private network. To save from it, set SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES on your instance.",
+      };
+    }
     // Annotated again because TypeScript can't see the timers and the meter
     // assign it, and would otherwise take it for still null here.
     const reason = failure as { code: CaptureErrorCode; message: string } | null;

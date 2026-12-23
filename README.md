@@ -63,6 +63,22 @@ open its options, and point it at your instance URL. You only need to
 
 By default, everything — the SQLite database and your stored images — lives in the single `data` volume. Back that up and you've backed up your whole library.
 
+### Saving from your own network
+
+When you save with the extension, your instance downloads the file itself, from an
+address the page chose. So that a page can't point it at your router, another service on
+the same machine or your cloud provider's metadata, it refuses any address that isn't on
+the public internet, including one a public address redirects to.
+
+To save from a server on your own network, add this next to `SUBSTRATUM_URL`:
+
+```yaml
+SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES: "true"
+```
+
+It allows every internal address, not just the one you want, so leave it out unless you
+need it. Addresses on Tailscale count as internal too.
+
 ### Storing images in a bucket
 
 Optional. Left alone, images sit on local disk in the `data` volume and there is

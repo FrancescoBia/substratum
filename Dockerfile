@@ -79,6 +79,11 @@ USER node
 WORKDIR /app
 
 EXPOSE 3000
+# Nothing listens until migrations are done, so a big library gets five minutes
+# before a failed check counts. The first one that passes ends the wait early.
+# node, because the slim image has no curl.
+HEALTHCHECK --start-period=5m --start-interval=2s --interval=30s --timeout=5s --retries=3 \
+  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/healthz`).then((r) => process.exit(r.ok ? 0 : 1))"]
 # Straight to node, and to the CLI's real entry point rather than the .bin shim:
 # pnpm's shims are /bin/sh wrappers, so `node` on one is a syntax error. Going
 # through pnpm instead would work but adds a package-manager process to every

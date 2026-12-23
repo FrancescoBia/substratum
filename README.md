@@ -346,6 +346,17 @@ default.
 The [limit on failed sign-ins](#failed-sign-ins) needs no proxy setup. It doesn't use IP
 addresses, so it ignores `X-Forwarded-For`.
 
+### Health check
+
+`/healthz` answers `200` when the app is up and can read its database, and `503` when it
+can't. It needs no sign-in and says nothing else about your instance, so you can point an
+uptime monitor at it. An unreachable bucket doesn't make it fail, because the app keeps
+running without one.
+
+The image uses it for Docker's own health check, so `docker compose ps` shows the app as
+`healthy` or `unhealthy`. Docker only reports this: `restart: unless-stopped` restarts an
+app that has crashed, not one that is unhealthy.
+
 ### Upgrading
 
 Check the [release notes](https://github.com/FrancescoBia/substratum/releases) first, then

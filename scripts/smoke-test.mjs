@@ -33,6 +33,9 @@ async function waitForServer() {
 
 await waitForServer();
 
+const health = await fetch(new URL("/healthz", base));
+assert.equal(health.status, 200, `the health check answered ${health.status} before setup`);
+
 // 202 is how a `.data` request reports the redirect that follows success.
 const setup = await post("/setup.data", { ...owner, confirm: owner.password });
 assert.equal(setup.status, 202, `setup answered ${setup.status}`);

@@ -106,6 +106,7 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
           <Label htmlFor="email">Email</Label>
           <Input
             id="email"
+            data-testid="login-email"
             name="email"
             type="email"
             autoComplete="username"
@@ -121,6 +122,7 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
             <Input
               ref={passwordRef}
               id="password"
+              data-testid="login-password"
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
@@ -146,6 +148,7 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
         {error && (
           <p
             id="login-error"
+            data-testid="login-error"
             role="alert"
             className="bg-destructive/10 text-destructive flex items-center gap-2 rounded-lg px-3 py-2 text-sm"
           >
@@ -154,7 +157,13 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
           </p>
         )}
 
-        <Button type="submit" size="lg" disabled={busy} className="mt-1 h-10">
+        <Button
+          data-testid="login-submit"
+          type="submit"
+          size="lg"
+          disabled={busy}
+          className="mt-1 h-10"
+        >
           {busy ? (
             <>
               <LoaderCircleIcon className="animate-spin" />

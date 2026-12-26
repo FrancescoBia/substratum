@@ -98,6 +98,7 @@ export function Lightbox({
         />
         <DialogPrimitive.Popup
           ref={popupRef}
+          data-testid="lightbox"
           initialFocus={popupRef}
           // No `zoom-in`: that is a transform on an ancestor of the morphing
           // image, so the browser would capture the image's "after" frame at
@@ -129,6 +130,7 @@ export function Lightbox({
                   own preview. */}
               {panel && (
                 <aside
+                  data-testid="details-panel"
                   aria-label="Image details"
                   style={{ viewTransitionName: PANEL_TRANSITION_NAME }}
                   className="bg-popover text-popover-foreground absolute inset-0 z-10 overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:relative md:inset-auto md:z-auto md:w-105 md:shrink-0 md:border-l md:pt-0 md:pl-0"
@@ -275,18 +277,25 @@ function LightboxBody({
         <span className="text-muted-foreground truncate">{captions && context}</span>
         {/* On a phone the row is the context and the controls; the title is
             one tap away, at the top of the details. */}
-        <span className="text-foreground hidden max-w-[40vw] truncate text-center sm:block">
+        <span
+          data-testid="lightbox-title"
+          className="text-foreground hidden max-w-[40vw] truncate text-center sm:block"
+        >
           {captions && image.title}
         </span>
 
         <div className="flex items-center justify-end gap-1">
           {captions && total > 1 && (
-            <span className="text-muted-foreground mr-1 tabular-nums sm:mr-3">
+            <span
+              data-testid="lightbox-position"
+              className="text-muted-foreground mr-1 tabular-nums sm:mr-3"
+            >
               {index + 1} / {total}
             </span>
           )}
           {captions && detailsHref && (
             <Link
+              data-testid="lightbox-edit"
               to={detailsHref(image.id)}
               preventScrollReset
               replace
@@ -301,7 +310,12 @@ function LightboxBody({
           {captions && (
             <DialogPrimitive.Close
               render={
-                <Button size="icon-lg" variant="secondary" className="rounded-full">
+                <Button
+                  data-testid="lightbox-close"
+                  size="icon-lg"
+                  variant="secondary"
+                  className="rounded-full"
+                >
                   <XIcon />
                   <span className="sr-only">Close</span>
                 </Button>
@@ -350,6 +364,7 @@ function StepButton({
   const Icon = direction < 0 ? ArrowLeftIcon : ArrowRightIcon;
   return (
     <Button
+      data-testid={direction < 0 ? "lightbox-previous" : "lightbox-next"}
       type="button"
       variant="secondary"
       size="icon-lg"
@@ -375,7 +390,10 @@ function ImageFacts({ image }: { image: LightboxImage }) {
   ].filter((fact) => fact !== null);
 
   return (
-    <p className="text-muted-foreground flex items-center gap-2 font-mono text-xs uppercase">
+    <p
+      data-testid="lightbox-facts"
+      className="text-muted-foreground flex items-center gap-2 font-mono text-xs uppercase"
+    >
       {facts.map((fact, i) => (
         <span key={i} className="flex shrink-0 items-center gap-2 whitespace-nowrap">
           {i > 0 && <span aria-hidden>·</span>}

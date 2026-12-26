@@ -188,7 +188,7 @@ export async function resetLibrary(request: APIRequestContext) {
  */
 export async function openDetails(page: Page, nth = 0) {
   await openViewer(page, nth);
-  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByTestId("lightbox-edit").click();
   await expect(detailsPanel(page)).toBeVisible();
 }
 
@@ -198,18 +198,31 @@ export async function openDetails(page: Page, nth = 0) {
  * whole dialog.
  */
 export function detailsPanel(page: Page) {
-  return page.getByRole("complementary", { name: "Image details" });
+  return page.getByTestId("details-panel");
 }
 
 /** Opens the full-size viewer on the nth tile, with no details panel. */
 export async function openViewer(page: Page, nth = 0) {
-  await page.locator("main a[href*='view=']").nth(nth).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByTestId("tile-link").nth(nth).click();
+  await expect(page.getByTestId("lightbox")).toBeVisible();
+}
+
+/**
+ * The tiles' images. Scoped to the grid because a grid that has just gone leaves
+ * a fading copy of its tiles on the page for a moment (`grid-exit.ts`).
+ */
+export function tileImages(page: Page) {
+  return page.getByTestId("image-grid").getByTestId("tile-image");
+}
+
+/** A Board's row in the sidebar. */
+export function boardLink(page: Page, name: string) {
+  return page.getByTestId("board-link").filter({ hasText: name });
 }
 
 /** Ids of live Images, newest first — read from the page the app renders. */
 export async function visibleImageIds(page: Page): Promise<string[]> {
-  return page.locator("main img").evaluateAll((nodes) =>
+  return tileImages(page).evaluateAll((nodes) =>
     nodes
       .map((node) => (node as HTMLImageElement).getAttribute("src") ?? "")
       .map((src) => src.match(/\/img\/([^/]+)\//)?.[1] ?? "")
@@ -266,9 +279,10 @@ export async function dropFiles(
  * disables.
  */
 export async function saveDetails(page: Page) {
-  const save = detailsPanel(page).getByRole("button", { name: "Save changes" });
+  const save = detailsPanel(page).getByTestId("asset-save");
   await save.click();
-  await expect(save).toBeDisabled();
+  // It is disabled while saving too, under another label, so the label has to match.
+  await expect(save.filter({ hasText: "Save changes" })).toBeDisabled();
 }
 
 /**
@@ -279,5 +293,5 @@ export async function closeDetailsAndViewer(page: Page) {
   await page.keyboard.press("Escape");
   await expect(detailsPanel(page)).toBeHidden();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByTestId("lightbox")).toBeHidden();
 }

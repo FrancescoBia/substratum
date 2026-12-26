@@ -185,12 +185,14 @@ export function ImageGrid({
     <section className="@container px-4 py-6 sm:px-6 sm:pt-8">
       <div
         ref={gridRef}
+        data-testid="image-grid"
         data-layout={layout}
         className={cn(layout === "mosaic" ? "mosaic" : "tile-grid", animated && "grid-entrance")}
       >
         {images.map((image, index) => (
           <div
             key={image.id}
+            data-testid="tile"
             // `pb-[6%]` is the vertical gutter, and `GUTTER_TRACKS` is what pays
             // for it — 6% of the tile's width is exactly 6 row tracks.
             className={cn("group relative", layout === "mosaic" && "pb-[6%]")}
@@ -206,6 +208,7 @@ export function ImageGrid({
                 The click handler has to run before the navigation, which is why
                 it is here and not in an effect. */}
             <Link
+              data-testid="tile-link"
               to={viewHref(image.id)}
               preventScrollReset
               viewTransition
@@ -219,6 +222,7 @@ export function ImageGrid({
               }
             >
               <img
+                data-testid="tile-image"
                 // `medium`, not `thumb`: a tile is ~300 CSS px, so a retina
                 // display wants ~600 real pixels and the 400px `thumb` was being
                 // upscaled 2–3× — worst on landscape images, whose short edge is
@@ -287,6 +291,7 @@ export function LayoutButton({
       <TooltipTrigger
         render={
           <Button
+            data-testid="layout-button"
             size="icon-sm"
             variant="ghost"
             aria-label={`Grid type: ${layout === "mosaic" ? "Mosaic" : "Grid"}`}
@@ -303,7 +308,10 @@ export function LayoutButton({
 
 export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-4 mt-6 rounded-xl border border-dashed px-6 py-10 text-center sm:mx-6 sm:mt-8 sm:p-12">
+    <div
+      data-testid="empty-state"
+      className="mx-4 mt-6 rounded-xl border border-dashed px-6 py-10 text-center sm:mx-6 sm:mt-8 sm:p-12"
+    >
       <h2 className="font-medium">{title}</h2>
       {children && (
         <p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm">{children}</p>
@@ -328,12 +336,19 @@ export function ViewHeader({
     // header, which only exists from `lg` up.
     <header className="flex flex-col justify-between px-4 pt-4 sm:px-6 sm:pt-6 lg:h-19">
       <div className="flex items-baseline justify-between gap-3 sm:gap-4">
-        <h1 className="min-w-0 truncate text-xl font-semibold">{title}</h1>
+        <h1 data-testid="view-title" className="min-w-0 truncate text-xl font-semibold">
+          {title}
+        </h1>
         {children && <div className="flex shrink-0 items-center gap-1 sm:gap-2">{children}</div>}
       </div>
       <div className="flex gap-4 mt-3.5 items-center">
         {subtitle && (
-          <p className="text-muted-foreground text-xs/[1.55] font-mono shrink-0">{subtitle}</p>
+          <p
+            data-testid="view-subtitle"
+            className="text-muted-foreground text-xs/[1.55] font-mono shrink-0"
+          >
+            {subtitle}
+          </p>
         )}
         {border && <div className="border-b flex-1" />}
       </div>

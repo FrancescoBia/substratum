@@ -47,9 +47,12 @@ export function UploadProgress() {
       className="bg-card text-card-foreground fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-50 rounded-xl border p-4 shadow-lg sm:right-[max(1.5rem,env(safe-area-inset-right))] sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))] sm:left-auto sm:w-80"
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium">{heading}</p>
+        <p data-testid="upload-heading" className="text-sm font-medium">
+          {heading}
+        </p>
         {!state.running && (
           <Button
+            data-testid="upload-dismiss"
             variant="ghost"
             size="icon-xs"
             className="-mt-1 -mr-1"
@@ -61,7 +64,9 @@ export function UploadProgress() {
         )}
       </div>
 
-      {showBar && <Progress value={value} aria-label={heading} className="mt-3" />}
+      {showBar && (
+        <Progress data-testid="upload-bar" value={value} aria-label={heading} className="mt-3" />
+      )}
 
       {state.errors.length > 0 && (
         <ul className="text-destructive mt-3 space-y-1 text-sm">

@@ -41,10 +41,10 @@ test("guessing passwords is refused, but not for a browser that has signed in be
 
     const page = await stranger.newPage();
     await page.goto("/login");
-    await page.getByLabel("Email").fill(OWNER.email);
-    await page.getByLabel("Password", { exact: true }).fill(OWNER.password);
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toHaveText(
+    await page.getByTestId("login-email").fill(OWNER.email);
+    await page.getByTestId("login-password").fill(OWNER.password);
+    await page.getByTestId("login-submit").click();
+    await expect(page.getByTestId("login-error")).toHaveText(
       /^Too many failed sign-ins\. Try again in \d+ (second|minute)s?\.$/,
     );
 

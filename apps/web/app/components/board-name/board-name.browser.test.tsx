@@ -33,8 +33,8 @@ describe("BoardName", () => {
 
     // Where each letter sits in the unsplit screen-reader copy, against where
     // the split letter actually is, both relative to the first letter.
-    const whole = screen.container.querySelector(".sr-only")!.firstChild!;
-    const letters = [...screen.container.querySelectorAll<HTMLElement>("[data-letter]")];
+    const whole = screen.getByTestId("board-name-whole").element().firstChild!;
+    const letters = screen.getByTestId("board-name-letter").elements() as HTMLElement[];
     const range = document.createRange();
     let index = 0;
     const kerned = letters.map((el) => {
@@ -61,7 +61,7 @@ describe("BoardName", () => {
 
   test("slides back from mid-push if the board is deselected halfway through", async () => {
     const screen = await render(<Row name={KERNED} active={false} />);
-    const label = screen.container.querySelector<HTMLElement>(".inline-block")!;
+    const label = screen.getByTestId("board-name-label").element() as HTMLElement;
     const shift = () => parseFloat(getComputedStyle(label).translate) || 0;
 
     await screen.rerender(<Row name={KERNED} active />);
@@ -80,11 +80,11 @@ describe("BoardName", () => {
 
   test("fades the right edge only when the name runs into it", async () => {
     const short = await render(<Row name={KERNED} active={false} />);
-    const shortClip = (short.getByText(KERNED).element() as HTMLElement).parentElement!;
+    const shortClip = short.getByTestId("board-name-clip").element();
     await expect.poll(() => getComputedStyle(shortClip).maskImage).toBe("none");
 
     const long = await render(<Row name={LONG} active={false} />);
-    const longClip = (long.getByText(LONG).element() as HTMLElement).parentElement!;
+    const longClip = long.getByTestId("board-name-clip").filter({ hasText: LONG }).element();
     await expect.poll(() => getComputedStyle(longClip).maskImage).toContain("linear-gradient");
   });
 });

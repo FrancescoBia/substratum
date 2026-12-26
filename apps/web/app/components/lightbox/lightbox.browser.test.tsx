@@ -1,7 +1,7 @@
 import "~/app.css";
 import { createRoutesStub } from "react-router";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Lightbox, type LightboxImage } from "./lightbox";
 
@@ -22,6 +22,15 @@ const IMAGES = ["a", "b", "c", "d"].map((id) => image(id));
 const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
 const settle = () => Promise.all(document.getAnimations().map((a) => a.finished));
 
+/** Every image in the strip, the open one and its neighbours, in order. */
+const assets = () => page.getByTestId(/^lightbox-(image|neighbour)$/).elements() as HTMLElement[];
+const openImage = () => page.getByTestId("lightbox-image");
+const neighbourOf = (id: string) =>
+  page
+    .getByTestId("lightbox-neighbour")
+    .elements()
+    .find((el) => el.getAttribute("src") === `/img/${id}/medium`) as HTMLElement;
+
 type Sample = { time: number; slot: number; target: number; painted: number };
 
 const sideDim = () =>
@@ -34,7 +43,6 @@ const sideDim = () =>
  * anything between them is a CSS transition lagging the spring.
  */
 async function sampleStep(trigger: () => unknown) {
-  const slots = () => [...document.querySelectorAll<HTMLElement>("[role=dialog] img")];
   const samples: Sample[] = [];
   const start = await nextFrame();
 
@@ -44,7 +52,7 @@ async function sampleStep(trigger: () => unknown) {
   let last = "";
   while (still < 10) {
     const now = await nextFrame();
-    const frame = slots().map((el) => ({
+    const frame = assets().map((el) => ({
       time: now - start,
       slot: IMAGES.findIndex((image) => el.getAttribute("src") === `/img/${image.id}/medium`),
       target: 1 - sideDim() * parseFloat(getComputedStyle(el).getPropertyValue("--aside")),
@@ -63,13 +71,19 @@ function Harness() {
 }
 
 function HarnessWithPanel() {
-  return <Lightbox images={IMAGES} context="Test" panel={<input aria-label="Title" />} />;
+  return (
+    <Lightbox
+      images={IMAGES}
+      context="Test"
+      panel={<input data-testid="panel-field" aria-label="Title" />}
+    />
+  );
 }
 
 async function open(Component = Harness, id = "a") {
   const Stub = createRoutesStub([{ path: "/", Component }]);
   await render(<Stub initialEntries={[`/?view=${id}`]} />);
-  await expect.poll(() => document.querySelector("[role=dialog] img[data-current]")).toBeTruthy();
+  await expect.element(openImage()).toBeInTheDocument();
   await settle();
 }
 
@@ -99,7 +113,7 @@ describe("Lightbox strip", () => {
 
   test("a cursor resting on the open image doesn't hold it bright as it moves aside", async () => {
     await open();
-    await userEvent.hover(document.querySelector<HTMLElement>("[role=dialog] img[data-current]")!);
+    await userEvent.hover(openImage());
     expectInStep(
       await sampleStep(() =>
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })),
@@ -109,9 +123,7 @@ describe("Lightbox strip", () => {
 
   test("moving the pointer onto a neighbour lifts it a little and leans it in", async () => {
     await open();
-    const neighbour = document.querySelector<HTMLElement>(
-      '[role=dialog] img[src="/img/b/medium"]',
-    )!;
+    const neighbour = neighbourOf("b");
     await userEvent.hover(neighbour);
     await settle();
 
@@ -123,16 +135,13 @@ describe("Lightbox strip", () => {
 
   test("stepping by clicking a neighbour: painted opacity follows the spring", async () => {
     await open();
-    const neighbour = document.querySelector<HTMLElement>(
-      '[role=dialog] img[src="/img/b/medium"]',
-    )!;
+    const neighbour = neighbourOf("b");
     expectInStep(await sampleStep(() => userEvent.click(neighbour)));
   });
 });
 
 describe("Lightbox with the details panel open", () => {
-  const shown = () =>
-    [...document.querySelectorAll("[role=dialog] img")].map((el) => el.getAttribute("src"));
+  const shown = () => assets().map((el) => el.getAttribute("src"));
 
   test("shows only the open image, with no way to step or to close", async () => {
     await open(HarnessWithPanel, "b");
@@ -140,12 +149,12 @@ describe("Lightbox with the details panel open", () => {
     expect(shown()).toEqual(["/img/b/medium"]);
     // Neither the step buttons nor the viewer's own close: the panel has to be
     // left first.
-    expect(document.querySelectorAll("[role=dialog] button")).toHaveLength(0);
+    expect(page.getByTestId("lightbox").element().querySelectorAll("button")).toHaveLength(0);
   });
 
   test("leaves the arrow keys to the panel", async () => {
     await open(HarnessWithPanel, "b");
-    const field = document.querySelector<HTMLInputElement>("[role=dialog] input")!;
+    const field = page.getByTestId("panel-field").element() as HTMLInputElement;
     field.value = "ab";
     field.focus();
     field.setSelectionRange(2, 2);

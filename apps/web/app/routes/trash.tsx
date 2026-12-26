@@ -42,7 +42,7 @@ export default function Trash({ loaderData }: Route.ComponentProps) {
         <section className="@container px-4 py-6 sm:px-6 sm:pt-8">
           <div className="tile-grid">
             {images.map((image) => (
-              <div key={image.id} className="group relative">
+              <div key={image.id} data-testid="trash-tile" className="group relative">
                 <img
                   // See `image-grid.tsx`: the 400px `thumb` is too small for a
                   // ~300 CSS px tile on a retina display.
@@ -62,6 +62,7 @@ export default function Trash({ loaderData }: Route.ComponentProps) {
                   <Button
                     size="sm"
                     variant="secondary"
+                    data-testid="trash-restore"
                     className="h-7 flex-1"
                     onClick={() =>
                       act.submit(

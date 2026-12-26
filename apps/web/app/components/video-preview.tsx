@@ -61,6 +61,7 @@ export function VideoPreview({
           rather than flashing to an empty box while the first bytes arrive. */}
       {hovered && (
         <video
+          data-testid="tile-video"
           src={`/img/${id}/original`}
           muted
           loop

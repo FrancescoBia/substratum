@@ -56,6 +56,7 @@ export const SettingsDialog = () => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
+        data-testid="settings-button"
         render={<Button variant="ghost" size="xs" aria-label="Settings" title="Settings" />}
       >
         <SettingsIcon className="size-icon" /> Settings
@@ -114,6 +115,7 @@ export const SettingsDialog = () => {
             }
           >
             <Link
+              data-testid="open-trash-link"
               to="/trash"
               onClick={() => setOpen(false)}
               className={buttonVariants({ variant: "secondary", size: "sm" })}

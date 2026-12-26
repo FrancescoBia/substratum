@@ -69,6 +69,7 @@ export const AddBoard = ({
     >
       <button
         ref={triggerRef}
+        data-testid="add-board-button"
         type="button"
         tabIndex={open ? -1 : 0}
         aria-hidden={open}
@@ -98,6 +99,7 @@ export const AddBoard = ({
 
       <input
         ref={inputRef}
+        data-testid="add-board-input"
         name="name"
         value={name}
         onChange={(event) => {

@@ -160,6 +160,7 @@ function StripSlot({
       // tile already has cached, so the morph has a frame to land on while the
       // clip starts.
       <video
+        data-testid="lightbox-video"
         src={`/img/${image.id}/original`}
         poster={`/img/${image.id}/medium`}
         autoPlay
@@ -176,6 +177,7 @@ function StripSlot({
     ) : (
       // oxlint-disable-next-line click-events-have-key-events, no-noninteractive-element-interactions -- the arrow keys and step buttons already step, and the open image's click only keeps the backdrop from closing
       <img
+        data-testid={isCurrent ? "lightbox-image" : "lightbox-neighbour"}
         src={`/img/${image.id}/medium`}
         srcSet={srcSet}
         sizes="100vw"

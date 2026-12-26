@@ -78,7 +78,10 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
 
   if (done || !current) {
     return (
-      <div className="flex min-h-[70svh] items-center justify-center p-6 lg:h-full lg:min-h-0">
+      <div
+        data-testid="triage-done"
+        className="flex min-h-[70svh] items-center justify-center p-6 lg:h-full lg:min-h-0"
+      >
         <div className="text-center">
           <CheckIcon className="text-muted-foreground mx-auto size-8" />
           <h1 className="mt-3 text-xl font-semibold tracking-tight">
@@ -116,7 +119,10 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
     // stay pinned to the bottom of the screen as it scrolls.
     <div className="lg:flex lg:h-full lg:flex-col">
       <ViewHeader title="Triage" border>
-        <span className="text-muted-foreground mr-3 tabular-nums text-xs">
+        <span
+          data-testid="triage-position"
+          className="text-muted-foreground mr-3 tabular-nums text-xs"
+        >
           {cursor + 1} of {total}
         </span>
         {/* Only where there is likely a keyboard to press them on. */}

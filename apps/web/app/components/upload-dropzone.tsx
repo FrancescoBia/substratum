@@ -140,9 +140,9 @@ function DropTarget({
             if (!open) setPendingFiles(null);
           }}
         >
-          <DialogContent>
+          <DialogContent data-testid="import-dialog">
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle data-testid="import-dialog-title">
                 Import {pendingFiles?.length ?? 0} file
                 {pendingFiles?.length === 1 ? "" : "s"}?
               </DialogTitle>
@@ -153,10 +153,17 @@ function DropTarget({
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <Button variant="outline" onClick={() => pendingFiles && upload(pendingFiles)}>
+              <Button
+                data-testid="import-only"
+                variant="outline"
+                onClick={() => pendingFiles && upload(pendingFiles)}
+              >
                 Import only
               </Button>
-              <Button onClick={() => pendingFiles && upload(pendingFiles, destination)}>
+              <Button
+                data-testid="import-to-destination"
+                onClick={() => pendingFiles && upload(pendingFiles, destination)}
+              >
                 {destination.kind === "board" ? "Import and add to board" : "Import and tag"}
               </Button>
             </DialogFooter>

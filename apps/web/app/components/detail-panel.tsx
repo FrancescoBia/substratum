@@ -56,6 +56,7 @@ export function DetailPanelBody({
           {image.kind === "video" ? (
             // Not autoplaying: the viewer underneath is already playing it.
             <video
+              data-testid="asset-preview"
               src={`/img/${image.id}/original`}
               poster={`/img/${image.id}/medium`}
               muted
@@ -74,6 +75,7 @@ export function DetailPanelBody({
               className="block md:hidden"
             >
               <img
+                data-testid="asset-preview"
                 src={`/img/${image.id}/medium`}
                 alt={image.displayTitle ?? ""}
                 draggable={false}
@@ -88,10 +90,10 @@ export function DetailPanelBody({
         <>
           {/* Closes the panel. With unsaved changes that is a navigation the
               guard holds back to ask about, like any other way out. */}
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button data-testid="asset-cancel" type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!editor.dirty || editor.saving}>
+          <Button data-testid="asset-save" type="submit" disabled={!editor.dirty || editor.saving}>
             {editor.saving ? "Saving…" : "Save changes"}
           </Button>
         </>

@@ -111,12 +111,6 @@ export function useStripGestures({
       cancel();
       return;
     }
-    // Leave the bottom of a playing video alone: that is its scrubber.
-    const target = event.target as HTMLElement;
-    if (target instanceof HTMLVideoElement) {
-      const bounds = target.getBoundingClientRect();
-      if (event.clientY > bounds.bottom - 56) return;
-    }
 
     gesture.current = {
       pointerId: event.pointerId,

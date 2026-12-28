@@ -1,6 +1,7 @@
 import { Button } from "@repo/ui/components/button";
 import { XIcon } from "lucide-react";
 import { AssetEditorForm, useAssetEditor } from "~/components/asset-editor";
+import { VideoPlayer } from "~/components/video-player/video-player";
 import { naturalFit } from "~/lib/image-variants";
 import type { ImageDetail } from "~/lib/library.server";
 
@@ -55,17 +56,13 @@ export function DetailPanelBody({
               column: below `md` the panel covers it, so it brings its own preview. */}
           {image.kind === "video" ? (
             // Not autoplaying: the viewer underneath is already playing it.
-            <video
+            <VideoPlayer
               data-testid="asset-preview"
-              src={`/img/${image.id}/original`}
-              poster={`/img/${image.id}/medium`}
-              muted
-              loop
-              playsInline
-              controls
+              asset={image}
+              label={image.displayTitle ?? "Video"}
               preload="none"
-              aria-label={image.displayTitle ?? "Video"}
-              className="bg-muted max-h-48 w-full rounded-lg object-contain md:hidden"
+              className="md:hidden"
+              videoClassName="bg-muted max-h-48 w-full rounded-lg"
             />
           ) : (
             <a

@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { useRef, useState, type PointerEvent } from "react";
 import { fullSizeSrcSet } from "~/lib/image-variants";
+import { play } from "~/components/video-player/use-video-player";
 import type { LightboxImage } from "./lightbox";
 import { MORPH_NAME, useMorphTarget } from "./morph";
 import { placeStrip, slotSize, stripWindow } from "./strip-geometry";
@@ -20,6 +21,8 @@ export function Strip({
   onStep,
   onClose,
   onPull,
+  fill,
+  videoRef,
 }: {
   images: LightboxImage[];
   index: number;
@@ -34,6 +37,10 @@ export function Strip({
   onClose?: () => void;
   /** How far a pull down to close has got, 0 to 1. See `useStripGestures`. */
   onPull?: (progress: number, settling: boolean) => void;
+  /** Sized to the edges of the stage, for fullscreen. See `slotSize`. */
+  fill: boolean;
+  /** Gets the open video, for the controls that sit outside the strip. */
+  videoRef: (video: HTMLVideoElement | null) => void;
 }) {
   // The tile hands the name over for exactly as long as its Image is the one on
   // screen here, so the two are never both wearing it. See `morphFromTile`.
@@ -49,7 +56,7 @@ export function Strip({
       // all at once when the strip stops, so it is off while the strip moves.
       stage.current.toggleAttribute("data-moving", velocity !== 0);
     }
-    placeStrip(slots.current, at, images);
+    placeStrip(slots.current, at, images, fill);
   });
   const gestures = useStripGestures({
     stage,
@@ -108,6 +115,8 @@ export function Strip({
               pointed={pointedSlot === slot}
               pointerHandlers={Math.abs(offset) === 1 ? handlersFor(slot) : undefined}
               onStep={onStep}
+              fill={fill}
+              videoRef={videoRef}
             />
           );
         })}
@@ -131,6 +140,8 @@ function StripSlot({
   pointed,
   pointerHandlers,
   onStep,
+  fill,
+  videoRef,
 }: {
   image: LightboxImage;
   /** Whole slots from the open image: 0 is the open image, ±1 its neighbours. */
@@ -141,6 +152,8 @@ function StripSlot({
   pointed: boolean;
   pointerHandlers: PointerHandlers | undefined;
   onStep: (delta: number) => void;
+  fill: boolean;
+  videoRef: (video: HTMLVideoElement | null) => void;
 }) {
   const isCurrent = offset === 0;
   const isNeighbour = Math.abs(offset) === 1;
@@ -158,19 +171,25 @@ function StripSlot({
       // something to watch, not to press play on. The sound is still in the
       // file, and the controls can turn it on. The poster is the `medium` the
       // tile already has cached, so the morph has a frame to land on while the
-      // clip starts.
+      // clip starts. `VideoControls`, below the strip, is what starts it, and
+      // the keyboard's way to do what a click here does.
+      // oxlint-disable-next-line click-events-have-key-events
       <video
+        key={image.id}
+        ref={videoRef}
         data-testid="lightbox-video"
         src={`/img/${image.id}/original`}
         poster={`/img/${image.id}/medium`}
-        autoPlay
         muted
         loop
         playsInline
-        controls
         aria-label={image.title ?? "Video"}
         data-current=""
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (event.currentTarget.paused) play(event.currentTarget);
+          else event.currentTarget.pause();
+        }}
         style={{ viewTransitionName }}
         className={cn(assetClassName, "bg-black object-contain")}
       />
@@ -204,7 +223,7 @@ function StripSlot({
     <div
       ref={slotRef}
       data-pointed={pointed || undefined}
-      style={{ ...slotSize(image), viewTransitionName: NEIGHBOUR_TRANSITION_NAME[offset] }}
+      style={{ ...slotSize(image, fill), viewTransitionName: NEIGHBOUR_TRANSITION_NAME[offset] }}
       className="lightbox-slot absolute top-0 left-0 rounded-md"
     >
       {asset}

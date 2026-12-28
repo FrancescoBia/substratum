@@ -41,11 +41,13 @@ export const Sidebar = ({
   return (
     <aside
       ref={asideRef}
+      data-testid="sidebar"
       className={cn("flex w-70 shrink-0 flex-col px-1 text-muted-foreground", className)}
     >
       {/* Header */}
       <div className="flex justify-between items-center p-6">
         <Link
+          data-testid="stream-link"
           to="/"
           aria-label="Stream"
           title="Stream"
@@ -101,6 +103,7 @@ export const Sidebar = ({
 export const TriageLink = ({ count, className }: { count: number; className?: string }) =>
   count > 0 ? (
     <NavLink
+      data-testid="triage-link"
       to="/triage"
       aria-label={`Triage (${count})`}
       title="Triage"

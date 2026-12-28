@@ -1,6 +1,8 @@
 import { Button } from "@repo/ui/components/button";
 import { XIcon } from "lucide-react";
 import { AssetEditorForm, useAssetEditor } from "~/components/asset-editor";
+import { VideoPlayer } from "~/components/video-player/video-player";
+import { naturalFit } from "~/lib/image-variants";
 import type { ImageDetail } from "~/lib/library.server";
 
 export { DETAIL_PARAM } from "~/components/asset-editor";
@@ -23,11 +25,13 @@ export function DetailPanelBody({
   boards,
   allTags,
   onClose,
+  onTrashed,
 }: {
   image: ImageDetail;
   boards: Board[];
   allTags: Tag[];
   onClose: () => void;
+  onTrashed: () => void;
 }) {
   const editor = useAssetEditor(image);
 
@@ -37,7 +41,7 @@ export function DetailPanelBody({
       boards={boards}
       allTags={allTags}
       onSubmit={editor.submit}
-      onTrashed={onClose}
+      onTrashed={onTrashed}
       header={
         <>
           <div className="flex items-center justify-between gap-2">
@@ -52,29 +56,28 @@ export function DetailPanelBody({
               column: below `md` the panel covers it, so it brings its own preview. */}
           {image.kind === "video" ? (
             // Not autoplaying: the viewer underneath is already playing it.
-            <video
-              src={`/img/${image.id}/original`}
-              poster={`/img/${image.id}/medium`}
-              muted
-              loop
-              playsInline
-              controls
+            <VideoPlayer
+              data-testid="asset-preview"
+              asset={image}
+              label={image.displayTitle ?? "Video"}
               preload="none"
-              aria-label={image.displayTitle ?? "Video"}
-              className="bg-muted max-h-48 w-full rounded-lg object-contain md:hidden"
+              className="md:hidden"
+              videoClassName="bg-muted max-h-48 w-full rounded-lg"
             />
           ) : (
             <a
               href={`/img/${image.id}/original`}
               target="_blank"
               rel="noreferrer"
-              className="md:hidden"
+              className="block md:hidden"
             >
               <img
+                data-testid="asset-preview"
                 src={`/img/${image.id}/medium`}
                 alt={image.displayTitle ?? ""}
                 draggable={false}
-                className="bg-muted max-h-48 w-full rounded-lg object-contain"
+                style={naturalFit(image, "100%", "12rem")}
+                className="bg-muted mx-auto rounded-lg"
               />
             </a>
           )}
@@ -84,10 +87,10 @@ export function DetailPanelBody({
         <>
           {/* Closes the panel. With unsaved changes that is a navigation the
               guard holds back to ask about, like any other way out. */}
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button data-testid="asset-cancel" type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!editor.dirty || editor.saving}>
+          <Button data-testid="asset-save" type="submit" disabled={!editor.dirty || editor.saving}>
             {editor.saving ? "Saving…" : "Save changes"}
           </Button>
         </>

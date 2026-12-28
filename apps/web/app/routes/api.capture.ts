@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import type { CaptureResponse } from "@repo/shared";
 import { getOwnerFromSession } from "~/auth/session.server";
 import { answerCapture, serverErrorVerdict, type Verdict } from "~/lib/capture-verdict.server";
+import { allowInternalAddresses } from "~/lib/config.server";
 import { extensionCorsHeaders, isOtherExtension } from "~/lib/cors.server";
 import { ingestFile } from "~/lib/ingest.server";
 import { downloadSource } from "~/lib/source-download.server";
@@ -59,7 +60,9 @@ async function capture(source: {
 }): Promise<Verdict> {
   const path = spoolPath();
   try {
-    const downloaded = await downloadSource(source.sourceImageUrl, source.sourcePageUrl, path);
+    const downloaded = await downloadSource(source.sourceImageUrl, source.sourcePageUrl, path, {
+      allowInternal: allowInternalAddresses,
+    });
     if (!downloaded.ok) {
       return { body: downloaded, status: 422 };
     }

@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import {
   closeDetailsAndViewer,
   createBoard,
@@ -9,6 +8,7 @@ import {
   uploadImages,
   video,
 } from "./helpers";
+import { expect, test } from "./test";
 
 const SHOTS = "screenshots";
 
@@ -41,22 +41,22 @@ test("capture every view", async ({ page, request }) => {
 
   // The details column open beside the Image in the full-size viewer.
   await openDetails(page);
-  const viewer = page.getByRole("dialog");
+  const viewer = page.getByTestId("lightbox");
   const panel = detailsPanel(page);
   await panel.waitFor();
-  await panel.getByPlaceholder("Untitled").fill("Stairwell, Barbican");
-  await panel.getByPlaceholder("example.com/page").fill("https://example.com/barbican");
+  await panel.getByTestId("asset-name").fill("Stairwell, Barbican");
+  await panel.getByTestId("asset-source").fill("https://example.com/barbican");
   await saveDetails(page);
 
   await test.step.skip("Add a tag", async () => {
-    await panel.getByPlaceholder("Add a tag…").fill("editorial");
-    await panel.getByPlaceholder("Add a tag…").press("Enter");
-    await panel.getByRole("checkbox").first().click();
+    await panel.getByTestId("asset-tag-input").fill("editorial");
+    await panel.getByTestId("asset-tag-input").press("Enter");
+    await panel.getByTestId("board-checkbox").first().click();
     await saveDetails(page);
     await page.waitForLoadState("networkidle");
     // The sheet slides and the scrim fades — the same settle the full-size shot
     // needs, or this catches a half-drawn panel.
-    await expect(panel.getByText("editorial ×")).toBeVisible();
+    await expect(panel.getByTestId("asset-tag")).toHaveText("editorial ×");
   });
 
   await page.waitForTimeout(200);
@@ -69,9 +69,11 @@ test("capture every view", async ({ page, request }) => {
   // An image at full size over the Stream. The larger variant is fetched on
   // open and the scrim fades in, so wait for both rather than shooting through
   // a half-drawn overlay.
-  await page.locator("main a").first().click();
+  await page.getByTestId("tile-link").first().click();
   await viewer.waitFor();
-  await viewer.locator("img[data-current]").evaluate((node) => (node as HTMLImageElement).decode());
+  await viewer
+    .getByTestId("lightbox-image")
+    .evaluate((node) => (node as HTMLImageElement).decode());
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/09-full-size.png` });
@@ -82,7 +84,7 @@ test("capture every view", async ({ page, request }) => {
   // so the panel covers it and brings its own preview.
   await page.setViewportSize({ width: 390, height: 844 });
   await openDetails(page);
-  await expect(panel.locator("img")).toBeVisible();
+  await expect(panel.getByTestId("asset-preview")).toBeVisible();
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/10-detail-panel-mobile.png` });
@@ -111,10 +113,7 @@ test("capture every view", async ({ page, request }) => {
   // Trash with one item in it.
   await page.goto("/");
   await openDetails(page, 1);
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Move to Trash/ })
-    .click();
+  await page.getByTestId("lightbox").getByTestId("asset-trash").click();
   await page.goto("/trash");
   await page.waitForLoadState("networkidle");
   await page.screenshot({ path: `${SHOTS}/06-trash.png` });

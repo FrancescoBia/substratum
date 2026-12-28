@@ -4,7 +4,7 @@ import { Label } from "@repo/ui/components/label";
 import { randomUUID } from "node:crypto";
 import { Form, data, redirect, useNavigation } from "react-router";
 import { hashPassword, validatePassword } from "~/auth/password.server";
-import { createSession, getOwner } from "~/auth/session.server";
+import { getOwner, signInHeaders } from "~/auth/session.server";
 import { AuthShell } from "~/components/auth-shell";
 import { db, schema } from "~/db/index.server";
 import type { Route } from "./+types/setup";
@@ -43,7 +43,7 @@ export async function action({ request }: Route.ActionArgs) {
     createdAt: Date.now(),
   });
 
-  return redirect("/", { headers: { "Set-Cookie": await createSession() } });
+  return redirect("/", { headers: await signInHeaders(null) });
 }
 
 export default function Setup({ actionData }: Route.ComponentProps) {

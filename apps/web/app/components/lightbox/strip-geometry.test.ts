@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mix, slotX, stripWindow } from "./strip-geometry";
+import { mix, slotSize, slotX, stripWindow } from "./strip-geometry";
 
 describe("stripWindow", () => {
   it("reaches four slots either side of the open one", () => {
@@ -24,6 +24,28 @@ describe("slotX", () => {
     expect(slotX(2)).toContain("100cqw - var(--peek) + var(--gap)");
     expect(slotX(3)).toContain("1 * (");
     expect(slotX(-3)).toContain("- 1 * (");
+  });
+});
+
+describe("slotSize", () => {
+  const image = {
+    id: "a",
+    kind: "video",
+    width: 640,
+    height: 360,
+    durationMs: 1000,
+    format: "mp4",
+    byteSize: 1,
+    title: null,
+    sourcePageUrl: null,
+  } as const;
+
+  it("never shows an image past its own size, unless it fills the screen", () => {
+    expect(slotSize(image).width).toContain("640px");
+    expect(slotSize(image, true)).toEqual({
+      width: "min(100cqw, 100cqh * 640 / 360)",
+      aspectRatio: "640 / 360",
+    });
   });
 });
 

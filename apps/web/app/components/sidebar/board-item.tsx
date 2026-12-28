@@ -19,7 +19,11 @@ export const BoardItem = ({ board, entering }: { board: Board; entering: boolean
       }}
     >
       <div>
-        <NavLink to={`/boards/${board.id}`} className="board-link py-px block group">
+        <NavLink
+          data-testid="board-link"
+          to={`/boards/${board.id}`}
+          className="board-link py-px block group"
+        >
           {({ isActive }) => (
             <div
               className={cn(

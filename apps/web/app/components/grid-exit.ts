@@ -70,6 +70,7 @@ export function playGridExit(grid: HTMLElement) {
   const ghost = document.createElement("div");
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
+  ghost.dataset.testid = "grid-exit-ghost";
   Object.assign(ghost.style, {
     position: "fixed",
     left: `${frame.left}px`,

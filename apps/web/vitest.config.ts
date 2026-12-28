@@ -24,7 +24,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["app/**/*.test.ts"],
+          include: ["app/**/*.test.ts", "server/**/*.test.ts"],
           environment: "node",
         },
       },
@@ -33,6 +33,9 @@ export default defineConfig({
         // Tailwind is kept so the components render with their real classes
         // and the bundled Geist font.
         plugins: [tailwindcss()],
+        // Found only once a test is running, it would be bundled then and there
+        // and bring a second copy of React with it.
+        optimizeDeps: { include: ["@base-ui/react/slider"] },
         test: {
           name: "browser",
           include: ["app/**/*.browser.test.tsx"],

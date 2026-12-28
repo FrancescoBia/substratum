@@ -49,6 +49,8 @@ export default defineConfig({
       // a real bucket, and the purge spec asserts on files on disk. Empty reads
       // as "no bucket", so local disk.
       S3_BUCKET: "",
+      // The capture spec's "site" is a server on 127.0.0.1, refused by default.
+      SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES: "true",
       // SUBSTRATUM_URL is deliberately absent: unset is the default a developer
       // actually runs, and it is the path that used to hand out links to
       // whatever else was listening on port 3000. Leaving it off puts every

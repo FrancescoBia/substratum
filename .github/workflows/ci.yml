@@ -57,6 +57,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tags and history: a unit test upgrades a database from every release.
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -110,3 +113,14 @@ jobs:
       - run: |
           docker run --rm --entrypoint ffmpeg substratum:ci -version | head -1
           docker run --rm --entrypoint ffprobe substratum:ci -version | head -1
+
+      # The e2e suite runs the dev server over plain http, so only this starts the
+      # shipped image and signs in as a browser behind a TLS proxy would.
+      - run: |
+          docker run -d --name smoke -p 3000:3000 substratum:ci
+          node scripts/smoke-test.mjs http://localhost:3000 || { docker logs smoke; exit 1; }
+          timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" smoke)" = healthy ]; do sleep 1; done' ||
+            { docker inspect -f '{{json .State.Health}}' smoke; exit 1; }
+
+      # Runs the README's backup and restore commands, so they keep working.
+      - run: node scripts/restore-test.mjs substratum:ci

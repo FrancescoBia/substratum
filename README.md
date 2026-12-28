@@ -10,8 +10,8 @@ Substratum is two pieces: a **web app** you host yourself, and a **Chrome extens
 > **Status: v1 feature-complete.** Every surface in the design is built —
 > capture, upload, boards, tags, triage, trash, export, published boards, and
 > image storage on either local disk or an S3-compatible bucket. The container
-> image is published to GHCR, but the extension isn't on the Chrome Web Store,
-> so it has to be loaded unpacked — each GitHub Release has a zip of it.
+> image is published to GHCR, and the extension is on the
+> [Chrome Web Store](https://chromewebstore.google.com/detail/substratum/ddccplpcigefckbilighclpnaacpaodn).
 
 ## How it works
 
@@ -54,10 +54,30 @@ Open <http://localhost:4677> and the first screen asks you to create your accoun
 or `http://localhost:<published port>`. The app can't see the host side of a port
 mapping, and published board links are built from it. Left unset, the app falls back
 to the origin each request arrives on (honouring `X-Forwarded-Proto` and
-`X-Forwarded-Host`), which is fine locally but a guess anywhere public — set it. Then
-install the Chrome extension, open its options, and point it at your instance URL.
+`X-Forwarded-Host`), which is fine locally but a guess anywhere public — set it.
+
+Then install the extension from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/substratum/ddccplpcigefckbilighclpnaacpaodn),
+open its options, and point it at your instance URL. You only need to
+[build it yourself](apps/extension/README.md#loading-it-unpacked) if you want to change it.
 
 By default, everything — the SQLite database and your stored images — lives in the single `data` volume. Back that up and you've backed up your whole library.
+
+### Saving from your own network
+
+When you save with the extension, your instance downloads the file itself, from an
+address the page chose. So that a page can't point it at your router, another service on
+the same machine or your cloud provider's metadata, it refuses any address that isn't on
+the public internet, including one a public address redirects to.
+
+To save from a server on your own network, add this next to `SUBSTRATUM_URL`:
+
+```yaml
+SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES: "true"
+```
+
+It allows every internal address, not just the one you want, so leave it out unless you
+need it. Addresses on Tailscale count as internal too.
 
 ### Storing images in a bucket
 
@@ -297,6 +317,10 @@ to see these. What each error usually means:
 
 ### Behind a reverse proxy
 
+The proxy can handle HTTPS and talk to the app over plain HTTP, but it has to pass
+the `Host` header through, or sign-in is rejected as cross-site. Caddy does that by
+default; nginx needs `proxy_set_header Host $http_host;`.
+
 Uploads go up as one request per file, and proxies cap request bodies — check
 yours allows the largest file you'll upload: 50 MB for an image, 95 MB for a
 video.
@@ -307,6 +331,31 @@ video.
   purpose, with room for the multipart envelope around the file.
 
 When a proxy refuses an upload, the app says so rather than reporting a bare 413.
+
+The app sends its own security headers, including a `Content-Security-Policy` that only
+allows what the app itself serves. Two things follow from that:
+
+- Other sites can't embed your instance in a frame, published boards included.
+- Scripts a proxy adds to pages are blocked, such as Cloudflare's automatic Web Analytics.
+  The app works without them.
+
+It doesn't send `Strict-Transport-Security`, because it can't tell whether your address
+always has HTTPS. If it does, set that at the proxy. Caddy and nginx both leave it off by
+default.
+
+The [limit on failed sign-ins](#failed-sign-ins) needs no proxy setup. It doesn't use IP
+addresses, so it ignores `X-Forwarded-For`.
+
+### Health check
+
+`/healthz` answers `200` when the app is up and can read its database, and `503` when it
+can't. It needs no sign-in and says nothing else about your instance, so you can point an
+uptime monitor at it. An unreachable bucket doesn't make it fail, because the app keeps
+running without one.
+
+The image uses it for Docker's own health check, so `docker compose ps` shows the app as
+`healthy` or `unhealthy`. Docker only reports this: `restart: unless-stopped` restarts an
+app that has crashed, not one that is unhealthy.
 
 ### Upgrading
 
@@ -321,6 +370,11 @@ Database migrations run automatically on startup. They only run forwards: once a
 newer version has migrated the database, an older image may refuse to start on it.
 Release notes flag every release that includes a migration.
 
+Before migrating, the app saves a copy of the database in `snapshots/` in the `data`
+volume and logs where it is. If it can't, it stops without changing anything. The
+newest three are kept. They hold the database only, not your images, and sit on the
+same disk, so they're a way back from a bad upgrade rather than a backup.
+
 #### Choosing a version
 
 `:latest` moves to each new release. If you'd rather choose when to upgrade, set
@@ -334,10 +388,36 @@ the `image:` line in your compose file to one of these instead:
 
 #### Rolling back
 
-Stop the app, restore the `data` volume from the backup you took before upgrading,
-then set the `image:` line to the previous version and run `docker compose up -d`.
-If the release you're leaving didn't include a migration, you can skip restoring
-the backup.
+If the release you're leaving didn't include a migration, set the `image:` line to the
+previous version and run `docker compose up -d`. That's all.
+
+If it did, the database has to go back too. With a backup from before the upgrade, set
+the `image:` line to the previous version and follow [Restoring](#restoring).
+
+Without one, use the snapshot the app took before migrating. It undoes everything
+since the upgrade: boards, tags and notes go back to how they were, and anything saved
+since is missing from the library. First set the `image:` line to the previous version,
+then stop the app and check the snapshot is there:
+
+```bash
+docker compose stop app
+docker compose run --rm --no-deps app ls /data/snapshots
+```
+
+This puts the newest one in place, and moves the current database to `replaced/` rather
+than deleting it:
+
+```bash
+docker compose run --rm --no-deps app sh -c 'cd /data && cp "$(ls snapshots/library-*.db | tail -1)" restored.db && mkdir replaced && mv library.db* replaced/ && mv restored.db library.db'
+docker compose up -d
+```
+
+Once everything looks right, delete the replaced database. It has to be gone before you
+can roll back this way again:
+
+```bash
+docker compose exec app rm -r /data/replaced
+```
 
 If you build the image yourself from this repo rather than pulling it, use:
 
@@ -349,6 +429,21 @@ Plain `docker compose up -d` reuses the existing image even when the Dockerfile
 has changed, which produces confusing failures — a container whose internals
 don't match the compose file it was started from.
 
+### Failed sign-ins
+
+After five failed sign-ins, the next attempt has to wait 30 seconds. The wait doubles with
+each failure, up to 15 minutes. Signing in clears the count, and so does an hour without an
+attempt.
+
+Each browser you've signed in with has its own count, so someone guessing your password
+can't lock you out of it. All other browsers share one count. If a new browser says there
+were too many failed sign-ins and they weren't yours, someone is guessing. You can:
+
+- use a browser you've signed in with before
+- restart the app, which clears the counts, and sign in right away:
+  `docker compose restart app`
+- block whoever it is at your proxy or firewall
+
 ### Forgotten password
 
 ```bash
@@ -359,18 +454,86 @@ It asks for a new password and signs out every existing session.
 
 ### Backups
 
-The whole instance is one volume, unless you've moved images to a bucket — see
-the caveat above, which makes that two things to back up rather than one. Either
-snapshot the volume, or copy the database out with SQLite's backup command and
-archive the images directory alongside it.
+The whole instance is one volume, unless you've moved images to a bucket, which makes
+that [two things to back up](#with-a-bucket) rather than one.
 
-With a bucket, **back up the database first, then the bucket.** The two copies
-are never taken at the same instant, and the app always stores an image's bytes
-before it records the image in the database. In that order, every image in the
-database backup is guaranteed to be in the bucket backup, and the worst case is
-a few stray files in the bucket backup that nothing points at, which do no harm.
-The other way round, an image saved between the two copies ends up in the
-database backup without its bytes, and shows as broken after a restore.
+Don't copy `library.db` on its own while the app is running: recent changes, sometimes
+all of them, are still in the `library.db-wal` file next to it.
+
+#### Backing up
+
+Run this in the folder with your `docker-compose.yml`. It stops the app for as long as
+the copy takes and writes the whole volume to one file:
+
+```bash
+docker compose stop app
+docker compose run --rm --no-deps -T app tar -czf - -C /data . > substratum-backup.tar.gz
+docker compose start app
+```
+
+Keep that file somewhere other than this machine, along with a copy of your
+`docker-compose.yml` and any `.env` beside it. It holds your images, password hash and
+session key, so treat it as private.
+
+#### Restoring
+
+Restore into an empty volume, using the version that made the backup or a newer one.
+
+- **On a new machine**, put `docker-compose.yml` and the backup in a folder. Don't start
+  the app yet: that would create a new, empty library in the volume.
+- **To replace the library you have**, run `docker compose stop app`, then rename the
+  volume in both places in `docker-compose.yml`, from `data` to `data-restored`, say. The
+  old volume stays as it was, in case you need it.
+
+Then:
+
+```bash
+docker compose run --rm --no-deps -T app tar -xzkf - -C /data < substratum-backup.tar.gz
+docker compose up -d
+```
+
+Sign in with the same password as before. If `tar` says `File exists`, the volume wasn't
+empty: give it a new name and run both commands again.
+
+If you put the files in the volume some other way and the app stops with `EACCES` or
+`permission denied`, they belong to the wrong user. The app runs as `node`:
+
+```bash
+docker compose run --rm --no-deps --user root app chown -R node:node /data
+```
+
+#### With a bucket
+
+**Back up the database first, then the bucket.** Run the commands in
+[Backing up](#backing-up), then copy the bucket, for example with
+[rclone](https://rclone.org/s3/):
+
+```bash
+rclone copy my-remote:my-bucket substratum-bucket-backup
+```
+
+The two copies are never taken at the same instant, and the app always stores an image's
+bytes before it records the image in the database. In that order, every image in the
+database backup is also in the bucket backup, unless you deleted it permanently in
+between, and the worst case is a few stray files that nothing points at, which do no
+harm. The other way round, an image saved between the two copies ends up in the database
+backup without its bytes, and shows as broken after a restore.
+
+`rclone copy` never deletes from the backup, so one bucket backup works with older
+database backups too. It also means images you delete permanently stay in it.
+
+To restore:
+
+- **If the bucket is still there**, follow [Restoring](#restoring) with the same bucket
+  settings. That's all.
+- **If the bucket is gone too**, create a new one and copy everything back, `_substratum/`
+  included. Then point the bucket settings at it and follow [Restoring](#restoring).
+
+  ```bash
+  rclone copy substratum-bucket-backup my-remote:my-new-bucket
+  ```
+
+#### Export all
 
 **Export all** in the sidebar downloads a zip of your original images plus a
 `manifest.json` describing where each came from and how you'd organized it —

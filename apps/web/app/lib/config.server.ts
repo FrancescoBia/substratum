@@ -29,6 +29,8 @@ if (!process.env.SUBSTRATUM_SKIP_ENV_FILE && existsSync(".env")) process.loadEnv
 export const dataDir = resolve(process.env.SUBSTRATUM_DATA_DIR ?? "./data");
 export const dbPath = join(dataDir, "library.db");
 export const imagesDir = join(dataDir, "images");
+/** Copies of the database, taken before an upgrade changes it. */
+export const snapshotsDir = join(dataDir, "snapshots");
 /**
  * Where an upload is spooled while it is checked, before it is stored or thrown
  * away. Inside the data volume rather than the OS temp dir: a container's /tmp
@@ -95,6 +97,12 @@ function firstHeaderValue(request: Request, name: string): string | null {
  */
 export const extensionId =
   process.env.SUBSTRATUM_EXTENSION_ID || "ddccplpcigefckbilighclpnaacpaodn";
+
+/**
+ * Whether a capture may download from this machine or the network around it.
+ * Off, because the address comes from whatever page the owner is on.
+ */
+export const allowInternalAddresses = booleanFromEnv("SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES", false);
 
 /** How long a trashed Image stays recoverable before it is purged for good. */
 export const trashRetentionDays = numberFromEnv("SUBSTRATUM_TRASH_RETENTION_DAYS", 30);

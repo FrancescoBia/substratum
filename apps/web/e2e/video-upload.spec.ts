@@ -1,6 +1,5 @@
 import { readdir } from "node:fs/promises";
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "@playwright/test";
 import { MAX_VIDEO_BYTES } from "@repo/shared";
 import { unzipSync } from "fflate";
 import sharp from "sharp";
@@ -11,10 +10,12 @@ import {
   mp4,
   portraitMp4,
   resetLibrary,
+  tileImages,
   uploadFile,
   video,
 } from "./helpers";
 import type { Manifest } from "~/lib/export.server";
+import { expect, test } from "./test";
 
 /**
  * Videos come in through the same upload as images, and are told apart by
@@ -162,7 +163,7 @@ test("dropping a video on the page uploads it", async ({ page }) => {
 
   const card = page.getByTestId("upload-progress");
   await expect(card).toContainText("1 uploaded");
-  await expect(page.locator("main img")).toHaveCount(1);
+  await expect(tileImages(page)).toHaveCount(1);
 });
 
 test("a video too large for the cap is refused before it is sent", async ({ page }) => {
@@ -199,7 +200,7 @@ test("a slow upload shows its bytes going up, then processing, then the result",
     const seen: string[] = [];
     (window as { __headings?: string[] }).__headings = seen;
     new MutationObserver(() => {
-      const heading = document.querySelector("[data-testid=upload-progress] p")?.textContent;
+      const heading = document.querySelector("[data-testid=upload-heading]")?.textContent;
       if (heading && seen.at(-1) !== heading) seen.push(heading);
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
@@ -229,10 +230,10 @@ test("a slow upload shows its bytes going up, then processing, then the result",
     "yuv420p",
   ]);
   await page
-    .locator("input[type=file]")
+    .getByTestId("upload-input")
     .setInputFiles({ name: "slow.mp4", mimeType: "video/mp4", buffer });
 
-  const bar = page.getByTestId("upload-progress").getByRole("progressbar");
+  const bar = page.getByTestId("upload-bar");
   await expect
     .poll(async () => Number((await bar.getAttribute("aria-valuenow")) ?? 0))
     .toBeGreaterThan(0);

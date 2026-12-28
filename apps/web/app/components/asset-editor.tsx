@@ -232,6 +232,7 @@ export function AssetEditorForm({
           <Input
             disabled={saving}
             id={`${ids}-name`}
+            data-testid="asset-name"
             placeholder={asset.sourcePageTitle || "Untitled"}
             value={draft.title}
             maxLength={200}
@@ -239,7 +240,9 @@ export function AssetEditorForm({
           />
           {/* Says why the field looks empty but the asset still has a name. */}
           {!asset.title && asset.sourcePageTitle && (
-            <FieldDescription>Falling back to the source page title.</FieldDescription>
+            <FieldDescription data-testid="asset-name-fallback">
+              Falling back to the source page title.
+            </FieldDescription>
           )}
         </Field>
 
@@ -249,6 +252,7 @@ export function AssetEditorForm({
             <Input
               disabled={saving}
               id={`${ids}-source`}
+              data-testid="asset-source"
               type="text"
               inputMode="url"
               autoCapitalize="none"
@@ -269,6 +273,7 @@ export function AssetEditorForm({
                 rendered link. */}
             {asset.sourcePageUrl && (
               <a
+                data-testid="asset-source-link"
                 href={asset.sourcePageUrl}
                 target="_blank"
                 rel="noreferrer"
@@ -280,7 +285,7 @@ export function AssetEditorForm({
               </a>
             )}
           </div>
-          {urlError && <FieldError>{urlError}</FieldError>}
+          {urlError && <FieldError data-testid="asset-source-error">{urlError}</FieldError>}
         </Field>
       </div>
 
@@ -289,6 +294,7 @@ export function AssetEditorForm({
         <Textarea
           disabled={saving}
           id={`${ids}-note`}
+          data-testid="asset-note"
           placeholder="Add a note here…"
           value={draft.note}
           onChange={(event) => update({ note: event.target.value })}
@@ -307,6 +313,7 @@ export function AssetEditorForm({
               className="flex cursor-pointer items-center gap-2 pointer-coarse:min-h-8"
             >
               <Checkbox
+                data-testid="board-checkbox"
                 disabled={saving}
                 checked={draft.boardIds.includes(board.id)}
                 onCheckedChange={() => editor.toggleBoard(board.id)}
@@ -315,7 +322,7 @@ export function AssetEditorForm({
               <span className="ml-auto flex items-center gap-2">
                 {board.published && <GlobeIcon className="size-icon" />}
                 {index < 9 && (
-                  <KbdGroup className="pointer-coarse:hidden">
+                  <KbdGroup data-testid="board-shortcut" className="pointer-coarse:hidden">
                     {typing && <Kbd>{altKeyLabel()}</Kbd>}
                     <Kbd>{index + 1}</Kbd>
                   </KbdGroup>
@@ -334,6 +341,7 @@ export function AssetEditorForm({
               {draft.tags.map((tag) => (
                 <Badge
                   key={tag}
+                  data-testid="asset-tag"
                   variant="secondary"
                   className="cursor-pointer"
                   title="Remove tag"
@@ -347,6 +355,7 @@ export function AssetEditorForm({
           <Input
             disabled={saving}
             id={`${ids}-tag`}
+            data-testid="asset-tag-input"
             placeholder="Add a tag…"
             value={tagInput}
             onChange={(event) => setTagInput(event.target.value)}
@@ -391,6 +400,7 @@ export function AssetEditorForm({
             </Button>
           ) : (
             <Button
+              data-testid="asset-trash"
               type="button"
               variant="destructive"
               size="sm"
@@ -414,7 +424,7 @@ export function AssetEditorForm({
           if (!open) blocker.reset?.();
         }}
       >
-        <AlertDialogContent size="sm">
+        <AlertDialogContent data-testid="discard-dialog" size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -422,8 +432,12 @@ export function AssetEditorForm({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => blocker.proceed?.()}>
+            <AlertDialogCancel data-testid="discard-cancel">Keep editing</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="discard-confirm"
+              variant="destructive"
+              onClick={() => blocker.proceed?.()}
+            >
               Discard
             </AlertDialogAction>
           </AlertDialogFooter>

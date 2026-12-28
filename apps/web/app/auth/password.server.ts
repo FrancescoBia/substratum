@@ -14,6 +14,19 @@ export async function verifyPassword(passwordHash: string, password: string): Pr
   }
 }
 
+/**
+ * Whether these are the owner's credentials. The password is checked even when
+ * the email is wrong: answering sooner would give away which emails are.
+ */
+export async function credentialsMatch(
+  owner: { email: string; passwordHash: string },
+  email: string,
+  password: string,
+): Promise<boolean> {
+  const passwordMatches = await verifyPassword(owner.passwordHash, password);
+  return passwordMatches && email === owner.email;
+}
+
 export const MIN_PASSWORD_LENGTH = 10;
 
 /** Returns an error message, or null when the password is acceptable. */

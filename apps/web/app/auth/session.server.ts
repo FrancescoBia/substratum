@@ -22,7 +22,35 @@ export const sessionCookie = createCookie("session", {
   secrets: [cookieSecret],
 });
 
-export async function createSession(): Promise<string> {
+/**
+ * Marks a browser that has signed in, and outlives the session, so that password
+ * guesses made elsewhere can't lock it out (see `sign-in-limit.server.ts`). It
+ * grants nothing else.
+ */
+const browserCookie = createCookie("browser", {
+  path: "/",
+  httpOnly: true,
+  sameSite: "lax",
+  secure: process.env.NODE_ENV === "production",
+  maxAge: 400 * 24 * 60 * 60, // the longest Chrome keeps one
+  secrets: [cookieSecret],
+});
+
+/** The id of the browser making this request if it has signed in before. */
+export async function getKnownBrowser(request: Request): Promise<string | null> {
+  const id = await browserCookie.parse(request.headers.get("Cookie"));
+  return typeof id === "string" && id ? id : null;
+}
+
+/** Response headers that sign this browser in. */
+export async function signInHeaders(browserId: string | null): Promise<Headers> {
+  const headers = new Headers();
+  headers.append("Set-Cookie", await createSession());
+  headers.append("Set-Cookie", await browserCookie.serialize(browserId ?? randomUUID()));
+  return headers;
+}
+
+async function createSession(): Promise<string> {
   const id = randomUUID();
   const expiresAt = Date.now() + SESSION_MS;
 

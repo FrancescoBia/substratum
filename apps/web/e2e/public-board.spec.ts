@@ -1,6 +1,6 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
-import { createBoard, resetLibrary, uploadImages } from "./helpers";
+import { createBoard, resetLibrary, tileImages, uploadImages } from "./helpers";
+import { expect, test } from "./test";
 
 test.beforeEach(async ({ request }) => {
   await resetLibrary(request);
@@ -51,12 +51,12 @@ test("a published board is readable with no session at all", async ({ browser, r
     await expect(page).toHaveURL(/\/login/);
 
     await page.goto(`/board/${slug}`);
-    await expect(page.getByRole("heading", { name: "Dark UI" })).toBeVisible();
-    await expect(page.locator("main img")).toHaveCount(3);
+    await expect(page.getByTestId("view-title")).toHaveText("Dark UI");
+    await expect(tileImages(page)).toHaveCount(3);
 
     // The images have to actually load — a 404 still renders an <img>.
     const loaded = await page
-      .locator("main img")
+      .getByTestId("tile-image")
       .first()
       .evaluate((node) => {
         const image = node as HTMLImageElement;
@@ -71,12 +71,12 @@ test("a published board follows the Owner's grid layout", async ({ browser, requ
 
   await asStranger(browser, async (page) => {
     await page.goto(`/board/${slug}`);
-    await expect(page.locator('main [data-layout="flat"]')).toBeVisible();
+    await expect(page.getByTestId("image-grid")).toHaveAttribute("data-layout", "flat");
 
     await request.post("/preferences", { form: { gridLayout: "mosaic" } });
 
     await page.reload();
-    await expect(page.locator('main [data-layout="mosaic"]')).toBeVisible();
+    await expect(page.getByTestId("image-grid")).toHaveAttribute("data-layout", "mosaic");
   });
 });
 
@@ -85,9 +85,9 @@ test("a visitor gets no way into the Owner's details", async ({ browser, request
 
   await asStranger(browser, async (page) => {
     await page.goto(`/board/${slug}`);
-    await page.locator("main a").first().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeHidden();
+    await page.getByTestId("tile-link").first().click();
+    await expect(page.getByTestId("lightbox")).toBeVisible();
+    await expect(page.getByTestId("lightbox-edit")).toBeHidden();
   });
 });
 
@@ -96,17 +96,17 @@ test("a visitor can open an image at full size", async ({ browser, request }) =>
 
   await asStranger(browser, async (page) => {
     await page.goto(`/board/${slug}`);
-    await page.locator("main a").first().click();
+    await page.getByTestId("tile-link").first().click();
 
-    const viewer = page.getByRole("dialog");
+    const viewer = page.getByTestId("lightbox");
     await expect(viewer).toBeVisible();
 
-    const source = await viewer.locator("img[data-current]").getAttribute("src");
+    const source = await viewer.getByTestId("lightbox-image").getAttribute("src");
     expect(ids).toContain(source?.match(/\/img\/([^/]+)\//)?.[1]);
 
     // The larger variant has to be served to a stranger too, not just the
     // thumbnail the tile uses — a 404 would still render an <img>.
-    const loaded = await viewer.locator("img[data-current]").evaluate((node) => {
+    const loaded = await viewer.getByTestId("lightbox-image").evaluate((node) => {
       const image = node as HTMLImageElement;
       return image.complete && image.naturalWidth > 0;
     });
@@ -170,11 +170,12 @@ test("tags and notes never appear on the public page", async ({ browser, request
 
   await asStranger(browser, async (page) => {
     await page.goto(`/board/${slug}`);
-    await expect(page.getByRole("heading", { name: "Typography" })).toBeVisible();
+    await expect(page.getByTestId("view-title")).toHaveText("Typography");
+    // By text, not test id: a leak could turn up anywhere on the page.
     await expect(page.getByText("secret-tag")).toBeHidden();
     await expect(page.getByText("my private thoughts")).toBeHidden();
     // Nor any of the library's own furniture.
-    await expect(page.getByRole("link", { name: /^Stream/ })).toBeHidden();
+    await expect(page.getByTestId("sidebar")).toBeHidden();
   });
 });
 
@@ -186,12 +187,12 @@ test("trashing an image removes it from the public page immediately", async ({
 
   await asStranger(browser, async (page) => {
     await page.goto(`/board/${slug}`);
-    await expect(page.locator("main img")).toHaveCount(2);
+    await expect(tileImages(page)).toHaveCount(2);
 
     await request.post(`/image/${ids[0]}`, { form: { intent: "trash" } });
 
     await page.reload();
-    await expect(page.locator("main img")).toHaveCount(1);
+    await expect(tileImages(page)).toHaveCount(1);
 
     // And its bytes stop being served, not merely its tile.
     const image = await page.request.get(`/img/${ids[0]}/medium`);

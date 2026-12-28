@@ -16,6 +16,7 @@ export function UploadButton({ destination }: { destination?: UploadDestination 
   return (
     <label>
       <input
+        data-testid="upload-input"
         type="file"
         accept={UPLOAD_ACCEPT}
         multiple

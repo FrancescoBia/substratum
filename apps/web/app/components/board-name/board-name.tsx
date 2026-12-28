@@ -60,6 +60,7 @@ export const BoardName = ({ name, active }: { name: string; active: boolean }) =
           hair of room on the left for the spring's sub-pixel settle. */}
       <span
         ref={clipRef}
+        data-testid="board-name-clip"
         style={pushVars}
         className={cn(
           "-ml-1 min-w-0 flex-1 overflow-hidden pl-1",
@@ -68,6 +69,7 @@ export const BoardName = ({ name, active }: { name: string; active: boolean }) =
       >
         <span
           ref={labelRef}
+          data-testid="board-name-label"
           className={cn(
             "inline-block align-top whitespace-nowrap motion-reduce:transition-none",
             active
@@ -78,12 +80,17 @@ export const BoardName = ({ name, active }: { name: string; active: boolean }) =
         >
           {active ? (
             <>
-              <span ref={wholeRef} className="sr-only">
+              <span ref={wholeRef} data-testid="board-name-whole" className="sr-only">
                 {name}
               </span>
               <span aria-hidden>
                 {letters.map((letter, i) => (
-                  <span key={i} data-letter className="inline-block whitespace-pre">
+                  <span
+                    key={i}
+                    data-letter
+                    data-testid="board-name-letter"
+                    className="inline-block whitespace-pre"
+                  >
                     {letter}
                   </span>
                 ))}

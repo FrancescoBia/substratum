@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
 import Database from "better-sqlite3";
 import { resetLibrary, uploadImages, visibleImageIds } from "./helpers";
+import { expect, test } from "./test";
 
 const DATA_DIR = ".playwright-data";
 
@@ -40,7 +40,7 @@ test("recently trashed images survive the sweep", async ({ page, request }) => {
   await page.waitForTimeout(2500);
 
   await page.goto("/trash");
-  await expect(page.locator("main img")).toHaveCount(1);
+  await expect(page.getByTestId("trash-tile")).toHaveCount(1);
   expect(storedFilesExist(id)).toBe(true);
 });
 
@@ -61,7 +61,7 @@ test("images past the retention window are purged, files and all", async ({ page
     .toBe(false);
 
   await page.goto("/trash");
-  await expect(page.locator("main img")).toHaveCount(1);
+  await expect(page.getByTestId("trash-tile")).toHaveCount(1);
 
   // The one trashed today is untouched — the sweep is selective, not a wipe.
   expect(storedFilesExist(kept)).toBe(true);

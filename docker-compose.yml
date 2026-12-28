@@ -18,6 +18,9 @@ services:
       SUBSTRATUM_URL: http://localhost:4677
       # How long a trashed image stays recoverable before it is purged.
       SUBSTRATUM_TRASH_RETENTION_DAYS: 30
+      # Optional: let the extension save from servers on your own network, which
+      # is refused by default. See "Saving from your own network" in the README.
+      # SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES: "true"
       # Optional: keep images in an S3-compatible bucket instead of the volume.
       # Setting the bucket is what switches storage over; leave these out and
       # images stay on local disk, which needs no configuration at all. The

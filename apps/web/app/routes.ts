@@ -17,6 +17,7 @@ export default [
   // nothing that would leak the rest of the library.
   route("board/:slug", "routes/board.$slug.tsx"),
   route("robots.txt", "routes/robots.txt.ts"),
+  route("healthz", "routes/healthz.ts"),
 
   route("setup", "routes/setup.tsx"),
   route("login", "routes/login.tsx"),

@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Link, redirect, useNavigate, useRouteLoaderData, useSearchParams } from "react-router";
 import { requireOwnerSession } from "~/auth/session.server";
 import { DETAIL_PARAM, AssetEditorForm, useAssetEditor } from "~/components/asset-editor";
-import { fullSizeSrcSet } from "~/lib/image-variants";
+import { VideoPlayer } from "~/components/video-player/video-player";
+import { fullSizeSrcSet, naturalFit } from "~/lib/image-variants";
 import { listUntriaged, type ImageDetail } from "~/lib/library.server";
 import { countLabel } from "~/lib/media";
 import type { loader as libraryLoader } from "~/routes/library";
@@ -78,7 +79,10 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
 
   if (done || !current) {
     return (
-      <div className="flex min-h-[70svh] items-center justify-center p-6 lg:h-full lg:min-h-0">
+      <div
+        data-testid="triage-done"
+        className="flex min-h-[70svh] items-center justify-center p-6 lg:h-full lg:min-h-0"
+      >
         <div className="text-center">
           <CheckIcon className="text-muted-foreground mx-auto size-8" />
           <h1 className="mt-3 text-xl font-semibold tracking-tight">
@@ -116,7 +120,10 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
     // stay pinned to the bottom of the screen as it scrolls.
     <div className="lg:flex lg:h-full lg:flex-col">
       <ViewHeader title="Triage" border>
-        <span className="text-muted-foreground mr-3 tabular-nums text-xs">
+        <span
+          data-testid="triage-position"
+          className="text-muted-foreground mr-3 tabular-nums text-xs"
+        >
           {cursor + 1} of {total}
         </span>
         {/* Only where there is likely a keyboard to press them on. */}
@@ -126,18 +133,17 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
       </ViewHeader>
 
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_360px]">
-        <div className="flex h-[45svh] items-center justify-center overflow-hidden p-4 sm:p-6 lg:h-auto">
+        <div className="flex h-[45svh] items-center justify-center overflow-hidden p-4 [container-type:size] sm:p-6 lg:h-auto">
           {current.kind === "video" ? (
-            <video
+            <VideoPlayer
               key={current.id}
-              src={`/img/${current.id}/original`}
-              poster={`/img/${current.id}/medium`}
+              data-testid="triage-video"
+              asset={current}
+              label={detail?.displayTitle ?? "Video"}
               autoPlay
-              muted
-              loop
-              playsInline
-              controls
-              className="max-h-full max-w-full rounded-lg bg-black object-contain shadow-lg"
+              shortcuts
+              className="size-full justify-center"
+              videoClassName="min-h-0 max-w-full rounded-lg bg-black shadow-lg"
             />
           ) : (
             <img
@@ -153,7 +159,8 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
               sizes="100vw"
               alt=""
               draggable={false}
-              className="max-h-full max-w-full rounded-lg object-contain shadow-lg"
+              style={naturalFit(current, "100cqw", "100cqh")}
+              className="rounded-lg shadow-lg"
             />
           )}
         </div>

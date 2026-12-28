@@ -1,10 +1,10 @@
 import { readdir } from "node:fs/promises";
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "@playwright/test";
 import { CAPTURE_UPLOAD_ENDPOINT, type CaptureResponse } from "@repo/shared";
 import { unzipSync } from "fflate";
 import { mp4, png, resetLibrary } from "./helpers";
 import type { Manifest } from "~/lib/export.server";
+import { expect, test } from "./test";
 
 /**
  * What the extension's screenshot and recording send, without the extension:

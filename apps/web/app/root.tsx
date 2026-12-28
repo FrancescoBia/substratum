@@ -1,4 +1,5 @@
 import { ThemeProvider, ThemeScript } from "@repo/ui/components/theme-provider";
+import { useContext } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -8,6 +9,8 @@ import {
   ScrollRestoration,
 } from "react-router";
 
+import { NonceContext } from "./lib/nonce";
+import { setSecurityHeaders } from "./lib/security-headers.server";
 import type { Route } from "./+types/root";
 import "./app.css";
 
@@ -20,7 +23,18 @@ export const links: Route.LinksFunction = () => [
   { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
 ];
 
+/** Images, API answers and everything else that isn't a page: those get theirs in entry.server.tsx. */
+export const middleware: Route.MiddlewareFunction[] = [
+  async (_, next) => {
+    const response = await next();
+    if (!response.headers.has("Content-Security-Policy")) setSecurityHeaders(response.headers);
+    return response;
+  },
+];
+
 export function Layout({ children }: { children: React.ReactNode }) {
+  const nonce = useContext(NonceContext);
+
   return (
     // ThemeScript sets a class on <html> before hydration, which React would
     // otherwise report as an unexpected attribute.
@@ -34,7 +48,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a" />
         <Meta />
         <Links />
-        <ThemeScript />
+        <ThemeScript nonce={nonce} />
       </head>
       <body>
         <ThemeProvider>{children}</ThemeProvider>

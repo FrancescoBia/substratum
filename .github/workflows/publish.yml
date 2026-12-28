@@ -71,6 +71,8 @@ jobs:
     # otherwise skip this job too.
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
+    # Usually about 5. A build that hangs under emulation would otherwise run for 6 hours.
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write

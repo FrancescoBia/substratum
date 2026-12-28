@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { playGridExit } from "./grid-exit";
 
 function mountGrid(tiles = 3) {
@@ -11,6 +12,7 @@ function mountGrid(tiles = 3) {
     const tile = document.createElement("div");
     tile.style.height = "100px";
     const img = document.createElement("img");
+    img.dataset.testid = "tile-image";
     img.dataset.lightboxTile = String(i);
     img.style.viewTransitionName = `tile-${i}`;
     tile.append(img);
@@ -21,6 +23,8 @@ function mountGrid(tiles = 3) {
   document.body.append(main);
   return { main, grid };
 }
+
+const findGhost = () => page.getByTestId("grid-exit-ghost").query() as HTMLElement | null;
 
 const flush = () => new Promise<void>((resolve) => queueMicrotask(resolve));
 
@@ -35,13 +39,15 @@ describe("playGridExit", () => {
     main.remove();
     await flush();
 
-    const ghost = document.body.querySelector<HTMLElement>("[aria-hidden]");
+    const ghost = findGhost();
     expect(ghost).not.toBeNull();
     expect(ghost!.inert).toBe(true);
     expect(ghost!.getAnimations()).toHaveLength(1);
     expect(ghost!.querySelector(".grid-entrance")).toBeNull();
     expect(ghost!.querySelector("[data-lightbox-tile]")).toBeNull();
-    expect(ghost!.querySelector("img")!.style.viewTransitionName).toBe("");
+    expect(
+      ghost!.querySelector<HTMLElement>("[data-testid=tile-image]")!.style.viewTransitionName,
+    ).toBe("");
 
     await ghost!.getAnimations()[0].finished;
     await flush();
@@ -54,7 +60,7 @@ describe("playGridExit", () => {
     main.remove();
     await flush();
 
-    const ghost = document.body.querySelector<HTMLElement>("[aria-hidden]");
+    const ghost = findGhost();
     const copied = ghost!.children.length;
     expect(copied).toBeGreaterThan(0);
     expect(copied).toBeLessThan(12);
@@ -79,7 +85,7 @@ describe("playGridExit", () => {
     main.remove();
     await flush();
 
-    const ghost = document.body.querySelector<HTMLElement>("[aria-hidden]");
+    const ghost = findGhost();
     expect([...ghost!.children].map(box)).toEqual(visible);
   });
 
@@ -87,6 +93,6 @@ describe("playGridExit", () => {
     const { grid } = mountGrid();
     playGridExit(grid);
     await flush();
-    expect(document.body.querySelector("[aria-hidden]")).toBeNull();
+    expect(findGhost()).toBeNull();
   });
 });

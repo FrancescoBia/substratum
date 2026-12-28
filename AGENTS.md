@@ -27,6 +27,7 @@ pnpm build
 
 - **Migrations:** change the Drizzle schema and run `pnpm db:generate`. Never hand-write or edit files in `apps/web/drizzle/`. Migrations run automatically on startup.
 - **Unit tests** are colocated with the module they cover (`foo.ts` → `foo.test.ts`, same folder) and run on Vitest. Use `*.browser.test.tsx` for component tests that need real layout; those run in headless Chromium. Playwright is only for `e2e/`.
+- **Tests find elements by `data-testid`** (`getByTestId`), not by role, label, copy, class or tag. Add the id to the component in kebab-case, named for what the thing is (`tile-link`, `asset-save`), and assert on text or accessible name separately when it matters. Test ids also match hidden elements, so scope to a container when something renders twice. Exceptions are things with no element of their own to mark (`<meta>`, `<html>`) and checks that something appears nowhere on the page.
 - **Server-only code** uses the `*.server.ts` suffix. Config comes only from env vars with working defaults (see `apps/web/app/lib/config.server.ts`). Never add a required config file.
 - **`@repo/ui`** has no build step and resolves through its `exports` map, not tsconfig paths. After `shadcn add`, keep its `import { cn } from "cn"` (shadcn's `cn` package; there is no local `lib/utils`) and remove `"use client"` (see `packages/ui/README.md`).
 - **Tags are hidden** behind `TAGS_ENABLED` in `apps/web/app/lib/features.ts`. Keep tag code working, but don't surface it in the UI.

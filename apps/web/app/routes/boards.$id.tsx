@@ -75,16 +75,22 @@ export default function BoardView({ loaderData }: Route.ComponentProps) {
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="ghost" size="icon-sm" aria-label="Board settings">
+              <Button
+                data-testid="board-settings-button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Board settings"
+              >
                 <MoreHorizontalIcon />
               </Button>
             }
           />
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setRenaming(true)}>
+            <DropdownMenuItem data-testid="rename-board-item" onClick={() => setRenaming(true)}>
               <PencilIcon /> Rename board
             </DropdownMenuItem>
             <DropdownMenuItem
+              data-testid="delete-board-item"
               variant="destructive"
               onClick={() => {
                 if (!confirm(`Delete the board "${board.name}"? The images stay in your Stream.`)) {
@@ -103,7 +109,7 @@ export default function BoardView({ loaderData }: Route.ComponentProps) {
       </ViewHeader>
 
       <Dialog open={renaming} onOpenChange={setRenaming}>
-        <DialogContent initialFocus={renameInput}>
+        <DialogContent data-testid="rename-board-dialog" initialFocus={renameInput}>
           <DialogHeader>
             <DialogTitle>Rename board</DialogTitle>
           </DialogHeader>
@@ -117,6 +123,7 @@ export default function BoardView({ loaderData }: Route.ComponentProps) {
             <input type="hidden" name="boardId" value={board.id} />
             <Input
               ref={renameInput}
+              data-testid="rename-board-input"
               name="name"
               aria-label="Board name"
               defaultValue={board.name}

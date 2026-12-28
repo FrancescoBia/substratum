@@ -38,7 +38,7 @@ export function PublishPopover({
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="ghost" size="sm">
+          <Button data-testid="publish-button" variant="ghost" size="sm">
             {published ? <GlobeIcon /> : <GlobeOffIcon />}
             {/*
               Workaround to avoid the button width jumping between the two states.
@@ -59,7 +59,12 @@ export function PublishPopover({
         <div className="px-2 py-1.5">
           <Label className="h-5 justify-between gap-1.5 text-sm">
             Public URL
-            <Switch size="sm" checked={isPublic} onCheckedChange={setPublic} />
+            <Switch
+              data-testid="publish-switch"
+              size="sm"
+              checked={isPublic}
+              onCheckedChange={setPublic}
+            />
           </Label>
           <p className="text-muted-foreground mt-0.5 text-xs">
             {isPublic
@@ -102,6 +107,7 @@ function PublicUrl({ url }: { url: string }) {
   return (
     <div className="flex h-8 items-center gap-1 px-1">
       <a
+        data-testid="public-url-link"
         href={url}
         target="_blank"
         rel="noreferrer"
@@ -115,6 +121,7 @@ function PublicUrl({ url }: { url: string }) {
         <span className="truncate">{url.replace(/^https?:\/\//, "")}</span>
       </a>
       <Button
+        data-testid="copy-url-button"
         type="button"
         variant="outline"
         size="xs"

@@ -8,7 +8,7 @@ import {
   DialogTrigger,
 } from "@repo/ui/components/dialog";
 import { useTheme } from "@repo/ui/components/theme-provider";
-import { cn } from "cn";
+import { ToggleGroup, ToggleGroupItem } from "@repo/ui/components/toggle-group";
 import {
   ChevronRightIcon,
   DownloadIcon,
@@ -56,6 +56,7 @@ export const SettingsDialog = () => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
+        data-testid="settings-button"
         render={<Button variant="ghost" size="xs" aria-label="Settings" title="Settings" />}
       >
         <SettingsIcon className="size-icon" /> Settings
@@ -71,20 +72,28 @@ export const SettingsDialog = () => {
 
         <div>
           <Section title="Theme" description="How Substratum looks on this device.">
-            <div className="bg-muted flex gap-1 rounded-lg p-1">
+            <ToggleGroup
+              aria-label="Theme"
+              size="sm"
+              spacing={1}
+              className="bg-muted p-1"
+              value={[theme]}
+              onValueChange={([value]) => {
+                // Empty when the active theme is clicked again; one must stay selected.
+                const next = THEMES.find((option) => option.value === value);
+                if (next) setTheme(next.value);
+              }}
+            >
               {THEMES.map(({ value, label, icon: Icon }) => (
-                <Button
+                <ToggleGroupItem
                   key={value}
-                  size="sm"
-                  variant="ghost"
-                  aria-pressed={theme === value}
-                  className={cn(theme === value && "bg-background shadow-sm")}
-                  onClick={() => setTheme(value)}
+                  value={value}
+                  className="aria-pressed:bg-background aria-pressed:shadow-sm"
                 >
                   <Icon className="size-4" /> {label}
-                </Button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </Section>
 
           <Section title="Export" description="Download every Image and its metadata as one file.">
@@ -106,6 +115,7 @@ export const SettingsDialog = () => {
             }
           >
             <Link
+              data-testid="open-trash-link"
               to="/trash"
               onClick={() => setOpen(false)}
               className={buttonVariants({ variant: "secondary", size: "sm" })}

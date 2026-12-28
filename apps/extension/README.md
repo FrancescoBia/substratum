@@ -7,9 +7,14 @@ This is the accelerator, not the only door — the web app takes manual uploads 
 is fully usable without ever installing this. See the [root README](../../README.md)
 for hosting.
 
-> [!NOTE]
-> Not on the Chrome Web Store yet, so it has to be loaded unpacked. See
-> [Loading it](#loading-it), or [Releasing](#releasing) for how it gets there.
+## Installing
+
+Install it from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/substratum/ddccplpcigefckbilighclpnaacpaodn).
+Open the extension's options, enter your instance URL, click **Pair instance**,
+and accept the permission prompt. Chrome keeps it up to date from there.
+
+To customize it, [load your own build](#loading-it-unpacked) instead.
 
 ## How it works
 
@@ -202,7 +207,10 @@ lib/sites.ts                  overlay-fix sites, toolbar toggle, script registra
 wxt.config.ts                 the MV3 manifest
 ```
 
-### Loading it
+### Loading it unpacked
+
+For working on the extension or running a customized build. Otherwise, use the
+[store version](#installing): an unpacked extension doesn't update itself.
 
 ```bash
 pnpm --dir apps/extension build

@@ -87,13 +87,21 @@ test("a reader who asked for less motion keeps the poster", async ({ page, reque
   await expect(page.getByTestId("tile-video")).toHaveCount(0);
 });
 
-test("the viewer plays a video muted and looping, with controls", async ({ page, request }) => {
+const playerOf = (page: Page) => page.getByTestId("lightbox-video");
+const timeOf = (page: Page) =>
+  playerOf(page).evaluate((node: HTMLVideoElement) => node.currentTime);
+const isPaused = (page: Page) => playerOf(page).evaluate((node: HTMLVideoElement) => node.paused);
+
+test("the viewer plays a video muted and looping, with controls outside it", async ({
+  page,
+  request,
+}) => {
   await uploadVideo(request);
 
   await page.goto("/");
   await page.getByTestId("tile-link").first().click();
 
-  const player = page.getByTestId("lightbox-video");
+  const player = playerOf(page);
   await expect(player).toBeVisible();
   const state = await player.evaluate((node: HTMLVideoElement) => ({
     muted: node.muted,
@@ -101,14 +109,100 @@ test("the viewer plays a video muted and looping, with controls", async ({ page,
     controls: node.controls,
     poster: node.getAttribute("poster"),
   }));
-  expect(state).toMatchObject({ muted: true, loop: true, controls: true });
+  expect(state).toMatchObject({ muted: true, loop: true, controls: false });
   expect(state.poster).toMatch(/\/medium$/);
-  await expect
-    .poll(() => player.evaluate((node: HTMLVideoElement) => node.currentTime > 0))
-    .toBe(true);
+  await expect.poll(() => timeOf(page)).toBeGreaterThan(0);
+
+  const controls = page.getByTestId("video-controls");
+  await expect(controls).toBeVisible();
+  const [frame, bar] = [await player.boundingBox(), await controls.boundingBox()];
+  expect(bar!.y).toBeGreaterThanOrEqual(frame!.y + frame!.height);
+  await expect(page.getByTestId("video-time")).toHaveText(/^0:0\d \/ 0:02$/);
 
   // Never an original in an <img>: that is a video file, not a picture.
   await expect(page.getByTestId("lightbox").locator("img[srcset*='original']")).toHaveCount(0);
+});
+
+test("the viewer's controls pause, seek, unmute and go fullscreen", async ({ page, request }) => {
+  await uploadVideo(request);
+  await page.goto("/");
+  await page.getByTestId("tile-link").first().click();
+  await expect.poll(() => timeOf(page)).toBeGreaterThan(0);
+
+  const play = page.getByTestId("video-play");
+  await expect(play).toHaveAccessibleName("Pause");
+  await play.click();
+  await expect(play).toHaveAccessibleName("Play");
+  expect(await isPaused(page)).toBe(true);
+
+  const timeline = page.getByTestId("video-timeline");
+  const box = (await timeline.boundingBox())!;
+  await timeline.click({ position: { x: box.width * 0.75, y: box.height / 2 } });
+  await expect.poll(() => timeOf(page)).toBeCloseTo(1.5, 0);
+  await expect(page.getByTestId("video-time")).toHaveText("0:01 / 0:02");
+
+  await page.keyboard.press("m");
+  await expect(page.getByTestId("video-mute")).toHaveAccessibleName("Mute");
+  expect(await playerOf(page).evaluate((node: HTMLVideoElement) => node.muted)).toBe(false);
+
+  // The whole viewer, so the controls come along.
+  const fullscreenId = () =>
+    page.evaluate(() => (document.fullscreenElement as HTMLElement | null)?.dataset.testid);
+  await page.getByTestId("video-fullscreen").click();
+  await expect.poll(fullscreenId).toBe("lightbox");
+  await expect(page.getByTestId("video-controls")).toBeInViewport();
+  await expect(page.getByTestId("lightbox-close")).toBeHidden();
+  await page.keyboard.press("f");
+  await expect.poll(fullscreenId).toBeUndefined();
+  await expect(page.getByTestId("lightbox-close")).toBeVisible();
+});
+
+test("a video that fails to load says so, and can be tried again", async ({ page, request }) => {
+  await uploadVideo(request);
+  await page.goto("/");
+  await page.route(/\/original$/, (route) => route.abort());
+  await page.getByTestId("tile-link").first().click();
+  await expect(page.getByTestId("video-error")).toBeVisible();
+
+  await page.unroute(/\/original$/);
+  await page.getByTestId("video-retry").click();
+  await expect(page.getByTestId("video-controls")).toBeVisible();
+  await expect.poll(() => timeOf(page)).toBeGreaterThan(0);
+});
+
+test("with less motion asked for, the viewer waits to be played and stops at the end", async ({
+  page,
+  request,
+}) => {
+  await uploadVideo(request);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByTestId("tile-link").first().click();
+
+  const play = page.getByTestId("video-play");
+  await expect(play).toHaveAccessibleName("Play");
+  expect(await isPaused(page)).toBe(true);
+  await play.click();
+  await expect(play).toHaveAccessibleName("Replay");
+  await play.click();
+  await expect(play).toHaveAccessibleName("Pause");
+});
+
+test("triage keeps its own keys after the video's controls are used", async ({ page, request }) => {
+  await uploadVideo(request, "first.webm");
+  await uploadVideo(request, "second.webm");
+  await page.goto("/triage");
+  await expect(page.locator("html")).toHaveAttribute("data-triage-keys", "true");
+
+  const play = page.getByTestId("video-play");
+  await expect(play).toHaveAccessibleName("Pause");
+  await page.keyboard.press("k");
+  await expect(play).toHaveAccessibleName("Play");
+  await page.getByTestId("video-timeline").click();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
+
+  await page.keyboard.press("s");
+  await expect(page.getByTestId("triage-position")).toHaveText("2 of 2");
 });
 
 test("a visitor to a published board sees videos play", async ({ browser, request }) => {
@@ -136,6 +230,8 @@ test("a visitor to a published board sees videos play", async ({ browser, reques
 
     await page.getByTestId("tile-link").click();
     await expect(page.getByTestId("lightbox-video")).toBeVisible();
+    await expect(page.getByTestId("video-controls")).toBeVisible();
+    expect(await playerOf(page).evaluate((node: HTMLVideoElement) => node.controls)).toBe(false);
   } finally {
     await context.close();
   }

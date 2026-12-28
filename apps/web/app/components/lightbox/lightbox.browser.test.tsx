@@ -140,6 +140,51 @@ describe("Lightbox strip", () => {
   });
 });
 
+describe("Lightbox on a video", () => {
+  const VIDEOS = ["a", "b"].map((id): LightboxImage => ({
+    ...image(id),
+    kind: "video",
+    durationMs: 4000,
+    format: "webm",
+  }));
+  const shown = () => page.getByTestId("lightbox-video").element().getAttribute("src");
+
+  async function openVideo(panel?: React.ReactNode) {
+    const Stub = createRoutesStub([
+      { path: "/", Component: () => <Lightbox images={VIDEOS} context="Test" panel={panel} /> },
+    ]);
+    await render(<Stub initialEntries={["/?view=a"]} />);
+    await expect.element(page.getByTestId("lightbox-video")).toBeInTheDocument();
+    await settle();
+  }
+
+  test("the arrow keys step, until the timeline is tabbed to", async () => {
+    await openVideo();
+    // There is no file behind the address, which would swap the timeline for an error.
+    const video = page.getByTestId("lightbox-video").element();
+    Object.defineProperty(video, "error", { get: () => null });
+    video.dispatchEvent(new Event("timeupdate"));
+
+    const seek = page.getByTestId("video-timeline").getByRole("slider");
+    await expect.element(seek).toBeInTheDocument();
+    await userEvent.keyboard("{Tab}");
+    (seek.element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(shown()).toBe("/img/a/original");
+
+    (seek.element() as HTMLElement).blur();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(shown).toBe("/img/b/original");
+  });
+
+  test("the details panel leaves the video's own controls, and no way to step", async () => {
+    await openVideo(<input data-testid="panel-field" aria-label="Title" />);
+    await expect.element(page.getByTestId("lightbox-next")).not.toBeInTheDocument();
+    await expect.element(page.getByTestId("lightbox-close")).not.toBeInTheDocument();
+    await expect.element(page.getByTestId(/^video-(controls|error)$/)).toBeInTheDocument();
+  });
+});
+
 describe("Lightbox with the details panel open", () => {
   const shown = () => assets().map((el) => el.getAttribute("src"));
 

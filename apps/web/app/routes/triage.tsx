@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link, redirect, useNavigate, useRouteLoaderData, useSearchParams } from "react-router";
 import { requireOwnerSession } from "~/auth/session.server";
 import { DETAIL_PARAM, AssetEditorForm, useAssetEditor } from "~/components/asset-editor";
+import { VideoPlayer } from "~/components/video-player/video-player";
 import { fullSizeSrcSet, naturalFit } from "~/lib/image-variants";
 import { listUntriaged, type ImageDetail } from "~/lib/library.server";
 import { countLabel } from "~/lib/media";
@@ -134,16 +135,15 @@ export default function Triage({ loaderData }: Route.ComponentProps) {
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_360px]">
         <div className="flex h-[45svh] items-center justify-center overflow-hidden p-4 [container-type:size] sm:p-6 lg:h-auto">
           {current.kind === "video" ? (
-            <video
+            <VideoPlayer
               key={current.id}
-              src={`/img/${current.id}/original`}
-              poster={`/img/${current.id}/medium`}
+              data-testid="triage-video"
+              asset={current}
+              label={detail?.displayTitle ?? "Video"}
               autoPlay
-              muted
-              loop
-              playsInline
-              controls
-              className="max-h-full max-w-full rounded-lg bg-black object-contain shadow-lg"
+              shortcuts
+              className="size-full justify-center"
+              videoClassName="min-h-0 max-w-full rounded-lg bg-black shadow-lg"
             />
           ) : (
             <img

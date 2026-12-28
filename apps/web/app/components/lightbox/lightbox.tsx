@@ -1,11 +1,14 @@
 import { cn } from "cn";
 import { ArrowLeftIcon, ArrowRightIcon, FilePenIcon, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { DETAIL_PARAM } from "~/components/detail-panel";
-import { formatBytes, formatDuration } from "~/lib/media";
+import { type Fullscreen, useFullscreen } from "~/components/video-player/use-fullscreen";
+import { VideoControls } from "~/components/video-player/video-controls";
+import { isForSlider } from "~/components/video-player/video-keys";
+import { formatBytes } from "~/lib/media";
 import { isTileOnScreen, morphFromTile } from "./morph";
 import { LIGHTBOX_PARAM } from "./routing";
 import { Strip } from "./strip";
@@ -65,6 +68,16 @@ export function Lightbox({
   const { index, image, step, close } = useLightboxNavigation(images, !detailsOpen);
   const popupRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  // The whole viewer goes fullscreen, not the video, so that the controls
+  // below the strip come along.
+  const fullscreen = useFullscreen(popupRef, video);
+
+  // A still has no controls, and so no button to leave with.
+  const isStill = image?.kind !== "video";
+  useEffect(() => {
+    if (fullscreen.active && isStill) document.exitFullscreen().catch(() => {});
+  }, [fullscreen.active, isStill]);
 
   // A pull down to close lets the page show through the scrim and fades the
   // controls, as far as the pull has got. Settling back eases both home.
@@ -87,6 +100,8 @@ export function Lightbox({
       open={image !== null}
       onOpenChange={(open) => {
         if (open) return;
+        // Some browsers also deliver the Escape that leaves fullscreen.
+        if (document.fullscreenElement) return;
         if (detailsOpen) onCloseDetails?.();
         else close();
       }}
@@ -104,7 +119,10 @@ export function Lightbox({
           // image, so the browser would capture the image's "after" frame at
           // 95% and snap it to full size when the transition ends. The expand
           // *is* this surface's entrance animation now.
-          className="fixed inset-0 z-50 flex outline-none duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+          className={cn(
+            "fixed inset-0 z-50 flex outline-none duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+            fullscreen.active && "dark text-muted-foreground bg-black data-idle:cursor-none",
+          )}
         >
           <DialogPrimitive.Title className="sr-only">
             {image?.title || (image?.kind === "video" ? "Video" : "Image")}
@@ -122,6 +140,9 @@ export function Lightbox({
                   onStep={step}
                   onClose={close}
                   onPull={onPull}
+                  video={video}
+                  videoRef={setVideo}
+                  fullscreen={fullscreen}
                 />
               </div>
 
@@ -216,6 +237,7 @@ function useLightboxNavigation(images: LightboxImage[], canStep: boolean) {
   useEffect(() => {
     if (index === -1 || !canStep) return;
     function onKey(event: KeyboardEvent) {
+      if (isForSlider(event)) return;
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         step(-1);
@@ -246,6 +268,9 @@ function LightboxBody({
   onStep,
   onClose,
   onPull,
+  video,
+  videoRef,
+  fullscreen,
 }: {
   images: LightboxImage[];
   index: number;
@@ -255,6 +280,9 @@ function LightboxBody({
   onStep: (delta: number) => void;
   onClose: () => void;
   onPull: (progress: number, settling: boolean) => void;
+  video: HTMLVideoElement | null;
+  videoRef: (video: HTMLVideoElement | null) => void;
+  fullscreen: Fullscreen;
 }) {
   const image = images[index];
   const total = images.length;
@@ -272,6 +300,7 @@ function LightboxBody({
         className={cn(
           CHROME,
           "grid min-h-9 grid-cols-[1fr_auto] items-center gap-2 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-3 pl-[max(1rem,env(safe-area-inset-left))] text-sm sm:grid-cols-[1fr_auto_1fr] sm:gap-4 sm:pt-[max(1.25rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-5 sm:pl-[max(2.25rem,env(safe-area-inset-left))]",
+          fullscreen.active && "hidden",
         )}
       >
         <span className="text-muted-foreground truncate">{captions && context}</span>
@@ -328,24 +357,48 @@ function LightboxBody({
       <Strip
         images={images}
         index={index}
-        showNeighbours={!detailsOpen}
+        showNeighbours={!detailsOpen && !fullscreen.active}
         onStep={onStep}
-        onClose={detailsOpen ? undefined : onClose}
+        onClose={detailsOpen || fullscreen.active ? undefined : onClose}
         onPull={onPull}
+        fill={fullscreen.active}
+        videoRef={videoRef}
       />
 
       <div
         className={cn(
           CHROME,
-          "grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-4 pt-3 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pt-5 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pl-[max(1rem,env(safe-area-inset-left))]",
+          "grid min-h-16 items-center gap-4 in-data-idle:opacity-0 pt-3 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pt-5 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pl-[max(1rem,env(safe-area-inset-left))]",
+          image.kind === "video"
+            ? "grid-cols-[auto_minmax(0,1fr)_auto] pointer-coarse:grid-cols-[0_minmax(0,1fr)_0] pointer-coarse:gap-0"
+            : "grid-cols-[1fr_auto_1fr]",
         )}
       >
-        <div>{canStep && <StepButton direction={-1} disabled={index === 0} onStep={onStep} />}</div>
+        <div>
+          {canStep && !fullscreen.active && (
+            <StepButton direction={-1} disabled={index === 0} onStep={onStep} />
+          )}
+        </div>
 
-        <div>{captions && <ImageFacts image={image} />}</div>
+        {/* The controls stay while the panel is open: it describes the video,
+            but does not play it. The keys are the panel's by then. */}
+        {image.kind === "video" ? (
+          <VideoControls
+            key={image.id}
+            video={video}
+            asset={image}
+            fullscreen={fullscreen}
+            autoPlay
+            shortcuts={!detailsOpen}
+          />
+        ) : (
+          <div>{captions && <ImageFacts image={image} />}</div>
+        )}
 
         <div className="flex justify-end">
-          {canStep && <StepButton direction={1} disabled={index === total - 1} onStep={onStep} />}
+          {canStep && !fullscreen.active && (
+            <StepButton direction={1} disabled={index === total - 1} onStep={onStep} />
+          )}
         </div>
       </div>
     </>
@@ -385,9 +438,8 @@ function ImageFacts({ image }: { image: LightboxImage }) {
   const facts = [
     `${image.width}×${image.height}`,
     image.format.toUpperCase(),
-    image.durationMs !== null ? formatDuration(image.durationMs) : null,
     formatBytes(image.byteSize).replace(" ", ""),
-  ].filter((fact) => fact !== null);
+  ];
 
   return (
     <p

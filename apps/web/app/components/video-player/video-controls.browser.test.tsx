@@ -89,8 +89,9 @@ async function setup(
   return { video, media };
 }
 
-const seek = () => page.getByRole("slider", { name: "Seek" });
-const volume = () => page.getByRole("slider", { name: "Volume" });
+// Base UI gives no way to mark the input inside a slider, so it is reached through its wrapper.
+const seek = () => page.getByTestId("video-timeline").getByRole("slider");
+const volume = () => page.getByTestId("video-volume").getByRole("slider");
 const playButton = () => page.getByTestId("video-play");
 
 afterEach(() => vi.restoreAllMocks());
@@ -136,6 +137,7 @@ describe("timeline", () => {
     await expect
       .element(page.getByTestId("video-timeline"))
       .toHaveTextContent("0:12 / 1:00· 1280×720· mp4· 2.4MB");
+    await expect.element(seek()).toHaveAccessibleName("Seek");
     await expect.element(seek()).toHaveAttribute("aria-valuetext", "0:12 of 1:00");
   });
 
@@ -174,6 +176,7 @@ describe("sound", () => {
     expect(video.muted).toBe(false);
     await expect.element(mute).toHaveAccessibleName("Mute");
 
+    await expect.element(volume()).toHaveAccessibleName("Volume");
     (volume().element() as HTMLElement).focus();
     await userEvent.keyboard("{ArrowLeft}");
     await expect.element(volume()).toHaveAttribute("aria-valuetext", "95%");

@@ -165,7 +165,7 @@ describe("Lightbox on a video", () => {
     Object.defineProperty(video, "error", { get: () => null });
     video.dispatchEvent(new Event("timeupdate"));
 
-    const seek = page.getByRole("slider", { name: "Seek" });
+    const seek = page.getByTestId("video-timeline").getByRole("slider");
     await expect.element(seek).toBeInTheDocument();
     await userEvent.keyboard("{Tab}");
     (seek.element() as HTMLElement).focus();

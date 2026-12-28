@@ -85,6 +85,10 @@ export function Lightbox({
     // before the viewer can be: Escape closes the panel rather than everything.
     <DialogPrimitive.Root
       open={image !== null}
+      // The popup fills the screen, so nothing is outside it and the strip closes
+      // on a click on the surround. But during a view transition every click lands
+      // on `<html>`, which Base UI would take for a press outside.
+      disablePointerDismissal
       onOpenChange={(open) => {
         if (open) return;
         if (detailsOpen) onCloseDetails?.();

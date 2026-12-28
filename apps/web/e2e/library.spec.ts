@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   boardLink,
   captureImage,
@@ -5,6 +6,7 @@ import {
   detailsPanel,
   dropFiles,
   hydrated,
+  mp4,
   openDetails,
   openViewer,
   png,
@@ -12,6 +14,7 @@ import {
   saveDetails,
   tileImages,
   closeDetailsAndViewer,
+  uploadFile,
   uploadImages,
   visibleImageIds,
 } from "./helpers";
@@ -467,6 +470,21 @@ test.describe("Detail panel", () => {
 });
 
 test.describe("Full-size view", () => {
+  const pngUpload = (buffer: Buffer) => ({ name: "image.png", mimeType: "image/png", buffer });
+
+  const setMorphDuration = (page: Page, duration: string) =>
+    page.evaluate(
+      (value) => document.documentElement.style.setProperty("--lightbox-duration", value),
+      duration,
+    );
+
+  /** While a view transition runs, everything on the page hit-tests as `<html>`. */
+  const isPageCovered = (page: Page, point: { x: number; y: number }) =>
+    page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y) === document.documentElement,
+      point,
+    );
+
   test("a tile opens the image over the grid and arrows walk it", async ({ page, request }) => {
     await uploadImages(request, 3);
     await page.goto("/");
@@ -516,6 +534,65 @@ test.describe("Full-size view", () => {
 
     await page.keyboard.press("Escape");
     await expect(viewer).toBeHidden();
+    await expect(page).not.toHaveURL(/view=/);
+  });
+
+  for (const { kind, file } of [
+    { kind: "an image", file: async () => pngUpload(await png(900, 600, [48, 110, 180])) },
+    {
+      kind: "a video",
+      file: async () => ({ name: "clip.mp4", mimeType: "video/mp4", buffer: await mp4() }),
+    },
+  ]) {
+    test(`a click while ${kind} is still expanding doesn't close it`, async ({ page, request }) => {
+      await uploadFile(request, await file());
+      await page.goto("/");
+      await hydrated(page);
+      // Slow enough that the click is certain to land during the transition.
+      await setMorphDuration(page, "1500ms");
+
+      await page.getByTestId("tile-link").click();
+      const { width, height } = page.viewportSize()!;
+      const middle = { x: width / 2, y: height / 2 };
+      await expect(page.getByTestId("lightbox")).toBeAttached();
+      await expect.poll(() => isPageCovered(page, middle)).toBe(true);
+      await page.mouse.click(middle.x, middle.y);
+
+      await expect.poll(() => isPageCovered(page, middle)).toBe(false);
+      await expect(page.getByTestId("lightbox")).toBeVisible();
+      await expect(page).toHaveURL(/view=/);
+
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("lightbox")).toBeHidden();
+    });
+  }
+
+  test("a slow double-click on a tile leaves it open, and a click on the surround closes it", async ({
+    page,
+    request,
+  }) => {
+    await uploadFile(request, pngUpload(await png(600, 900, [48, 110, 180])));
+    await page.goto("/");
+    await hydrated(page);
+    // Over before the second click, which then lands on the surround.
+    await setMorphDuration(page, "1ms");
+
+    const tile = (await page.getByTestId("tile-link").boundingBox())!;
+    const point = { x: tile.x + 10, y: tile.y + tile.height / 2 };
+    await page.mouse.click(point.x, point.y);
+    await expect(page.getByTestId("lightbox")).toBeVisible();
+    await expect.poll(() => isPageCovered(page, point)).toBe(false);
+    const image = (await page.getByTestId("lightbox-image").boundingBox())!;
+    expect(point.x).toBeLessThan(image.x);
+
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("lightbox")).toBeVisible();
+    await expect(page).toHaveURL(/view=/);
+
+    await page.mouse.click(point.x, point.y);
+    await expect(page.getByTestId("lightbox")).toBeHidden();
     await expect(page).not.toHaveURL(/view=/);
   });
 

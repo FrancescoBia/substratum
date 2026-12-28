@@ -91,7 +91,12 @@ export function Strip({
         ref={stage}
         role="presentation"
         className="relative min-h-0 flex-1 touch-pinch-zoom overflow-hidden [--gap:0.75rem] [--peek:1.5rem] @container-size sm:[--gap:2.5rem] sm:[--peek:3.5rem]"
-        onClick={onClose}
+        onClick={(event) => {
+          // The second half of a double-click on a tile, landing beside the Image
+          // it opened.
+          if (event.detail > 1) return;
+          onClose?.();
+        }}
         {...gestures}
       >
         {(showNeighbours ? stripWindow(index, images.length) : [index]).map((slot) => {

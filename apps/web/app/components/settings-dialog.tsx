@@ -87,6 +87,7 @@ export const SettingsDialog = () => {
               {THEMES.map(({ value, label, icon: Icon }) => (
                 <ToggleGroupItem
                   key={value}
+                  data-testid={`theme-${value}`}
                   value={value}
                   className="aria-pressed:bg-background aria-pressed:shadow-sm"
                 >

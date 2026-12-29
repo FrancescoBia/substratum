@@ -478,12 +478,8 @@ test.describe("Full-size view", () => {
       duration,
     );
 
-  /** While a view transition runs, everything on the page hit-tests as `<html>`. */
-  const isPageCovered = (page: Page, point: { x: number; y: number }) =>
-    page.evaluate(
-      ({ x, y }) => document.elementFromPoint(x, y) === document.documentElement,
-      point,
-    );
+  const isMorphing = (page: Page) =>
+    page.evaluate(() => document.documentElement.matches(":active-view-transition"));
 
   test("a tile opens the image over the grid and arrows walk it", async ({ page, request }) => {
     await uploadImages(request, 3);
@@ -555,10 +551,10 @@ test.describe("Full-size view", () => {
       const { width, height } = page.viewportSize()!;
       const middle = { x: width / 2, y: height / 2 };
       await expect(page.getByTestId("lightbox")).toBeAttached();
-      await expect.poll(() => isPageCovered(page, middle)).toBe(true);
+      await expect.poll(() => isMorphing(page)).toBe(true);
       await page.mouse.click(middle.x, middle.y);
 
-      await expect.poll(() => isPageCovered(page, middle)).toBe(false);
+      await expect.poll(() => isMorphing(page)).toBe(false);
       await expect(page.getByTestId("lightbox")).toBeVisible();
       await expect(page).toHaveURL(/view=/);
 
@@ -581,7 +577,7 @@ test.describe("Full-size view", () => {
     const point = { x: tile.x + 10, y: tile.y + tile.height / 2 };
     await page.mouse.click(point.x, point.y);
     await expect(page.getByTestId("lightbox")).toBeVisible();
-    await expect.poll(() => isPageCovered(page, point)).toBe(false);
+    await expect.poll(() => isMorphing(page)).toBe(false);
     const image = (await page.getByTestId("lightbox-image").boundingBox())!;
     expect(point.x).toBeLessThan(image.x);
 
@@ -594,6 +590,49 @@ test.describe("Full-size view", () => {
     await page.mouse.click(point.x, point.y);
     await expect(page.getByTestId("lightbox")).toBeHidden();
     await expect(page).not.toHaveURL(/view=/);
+  });
+
+  test("the page takes clicks while the viewer is still closing", async ({ page, request }) => {
+    await uploadImages(request, 2);
+    await page.goto("/");
+    await hydrated(page);
+    const button = (await page.getByTestId("layout-button").boundingBox())!;
+
+    await openViewer(page);
+    await expect.poll(() => isMorphing(page)).toBe(false);
+    // Slow enough that the click is certain to land during the transition.
+    await setMorphDuration(page, "1500ms");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => isMorphing(page)).toBe(true);
+
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    await expect(page.getByTestId("image-grid")).toHaveAttribute("data-layout", "mosaic");
+    expect(await isMorphing(page)).toBe(true);
+  });
+
+  test("a double-click on the surround closes it without opening the tile behind", async ({
+    page,
+    request,
+  }) => {
+    await uploadFile(request, pngUpload(await png(600, 900, [48, 110, 180])));
+    await page.goto("/");
+    await hydrated(page);
+    const tile = (await page.getByTestId("tile-link").boundingBox())!;
+    const point = { x: tile.x + 10, y: tile.y + tile.height / 2 };
+
+    await openViewer(page);
+    await expect.poll(() => isMorphing(page)).toBe(false);
+    await setMorphDuration(page, "1500ms");
+    await page.mouse.click(point.x, point.y);
+    await expect.poll(() => isMorphing(page)).toBe(true);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+
+    await expect(page.getByTestId("lightbox")).toBeHidden();
+    await expect(page).not.toHaveURL(/view=/);
+
+    // Only the double-click is dropped.
+    await openViewer(page);
   });
 
   test("the details panel has to be left before the viewer", async ({ page, request }) => {

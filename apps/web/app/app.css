@@ -120,6 +120,20 @@
   }
 }
 
+/**
+ * An element taking part in a running transition takes no clicks, and by default
+ * that is the whole page. Leaving the root out means only the viewer and what
+ * moves with it are part of one, so the page answers clicks as soon as the
+ * viewer starts to close.
+ */
+:root {
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
 ::view-transition-group(*) {
   animation-duration: var(--lightbox-duration);
   animation-timing-function: var(--lightbox-ease);
@@ -138,9 +152,9 @@
  * frames inside it for the whole flight, so the cross-fade between them reads
  * as one image being re-cropped rather than as two images sliding past.
  *
- * Everything else is left to the browser: the pair still cross-fades, and the
- * page underneath still cross-fades as `root`, which is what carries the scrim
- * and its blur in and out.
+ * Everything else is left to the browser: the pair still cross-fades, and so do
+ * the viewer's captions and controls, as `lightbox-viewer`. The scrim is not part
+ * of the transition and fades with an animation of its own.
  */
 ::view-transition-old(lightbox-image),
 ::view-transition-new(lightbox-image) {

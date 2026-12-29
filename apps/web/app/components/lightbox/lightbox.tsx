@@ -32,6 +32,9 @@ export type LightboxImage = {
  */
 const PANEL_TRANSITION_NAME = "lightbox-panel";
 
+/** The viewer itself, so that its captions and controls fade while the page behind stays live. */
+const VIEWER_TRANSITION_NAME = "lightbox-viewer";
+
 /** The rows of captions and controls around the strip. `--pull` is set by `onPull`. */
 const CHROME =
   "opacity-[calc(1-var(--pull,0)*3)] transition-opacity duration-(--lightbox-duration) ease-(--lightbox-ease) in-data-pulling:transition-none";
@@ -99,8 +102,8 @@ export function Lightbox({
     <DialogPrimitive.Root
       open={image !== null}
       // The popup fills the screen, so nothing is outside it and the strip closes
-      // on a click on the surround. But during a view transition every click lands
-      // on `<html>`, which Base UI would take for a press outside.
+      // on a click on the surround. But during a view transition it takes no clicks,
+      // so they land behind it, which Base UI would take for a press outside.
       disablePointerDismissal
       onOpenChange={(open) => {
         if (open) return;
@@ -113,18 +116,19 @@ export function Lightbox({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop
           ref={backdropRef}
-          className="bg-background fixed inset-0 z-50 duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+          className="bg-background fixed inset-0 z-50 duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:pointer-events-none data-closed:animate-out data-closed:fade-out-0"
         />
         <DialogPrimitive.Popup
           ref={popupRef}
           data-testid="lightbox"
           initialFocus={popupRef}
+          style={{ viewTransitionName: VIEWER_TRANSITION_NAME }}
           // No `zoom-in`: that is a transform on an ancestor of the morphing
           // image, so the browser would capture the image's "after" frame at
           // 95% and snap it to full size when the transition ends. The expand
           // *is* this surface's entrance animation now.
           className={cn(
-            "fixed inset-0 z-50 flex outline-none duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+            "fixed inset-0 z-50 flex outline-none duration-(--lightbox-duration) ease-(--lightbox-ease) data-open:animate-in data-open:fade-in-0 data-closed:pointer-events-none data-closed:animate-out data-closed:fade-out-0",
             fullscreen.active && "dark text-muted-foreground bg-black data-idle:cursor-none",
           )}
         >
@@ -172,6 +176,22 @@ export function Lightbox({
 }
 
 /**
+ * The page takes clicks as soon as the viewer starts to close, so the second half
+ * of a double-click that closed it would land on whatever is behind.
+ */
+function ignoreDoubleClick() {
+  window.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail < 2) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    { capture: true, once: true },
+  );
+}
+
+/**
  * Which Image the URL has open, and the two ways to move from it: `step` along
  * the set with ← and →, and `close` back to the grid.
  */
@@ -186,6 +206,7 @@ function useLightboxNavigation(images: LightboxImage[], canStep: boolean) {
 
   const close = useCallback(() => {
     morphFromTile(openId && isTileOnScreen(openId) ? openId : null);
+    ignoreDoubleClick();
 
     const params = new URLSearchParams(location.search);
     params.delete(LIGHTBOX_PARAM);

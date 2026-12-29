@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Page, Route } from "@playwright/test";
 import { createBoard, png, resetLibrary, tileImages, uploadFile, video } from "./helpers";
 import { expect, test } from "./test";
 
@@ -30,6 +30,19 @@ function watchOriginals(page: Page): string[] {
     if (id) seen.push(id);
   });
   return seen;
+}
+
+/** Keeps every original waiting until the returned function is called, then hands it to `finish`. */
+async function holdOriginals(page: Page, finish: (route: Route) => Promise<void>) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/original", async (route) => {
+    await released;
+    await finish(route);
+  });
+  return release;
 }
 
 function isPlaying(page: Page) {
@@ -73,6 +86,38 @@ test("hovering a tile plays it, leaving stops it, and nothing else is fetched", 
 
   await page.mouse.move(0, 0);
   await expect(page.getByTestId("tile-video")).toHaveCount(0);
+});
+
+test("a preview that is slow to load shows a spinner until it plays", async ({ page, request }) => {
+  await uploadVideo(request);
+  const release = await holdOriginals(page, (route) => route.continue());
+
+  await page.goto("/");
+  const tile = page.getByTestId("tile-link").first();
+  const spinner = tile.getByTestId("tile-video-loading");
+  await tile.hover();
+  await expect(spinner).toBeVisible();
+
+  await page.mouse.move(0, 0);
+  await expect(spinner).toHaveCount(0);
+
+  await tile.hover();
+  await expect(spinner).toBeVisible();
+  release();
+  await expect.poll(() => isPlaying(page)).toBe(true);
+  await expect(spinner).toHaveCount(0);
+});
+
+test("a preview that can't load stops its spinner", async ({ page, request }) => {
+  await uploadVideo(request);
+  const release = await holdOriginals(page, (route) => route.abort());
+
+  await page.goto("/");
+  const tile = page.getByTestId("tile-link").first();
+  await tile.hover();
+  await expect(tile.getByTestId("tile-video-loading")).toBeVisible();
+  release();
+  await expect(tile.getByTestId("tile-video-loading")).toHaveCount(0);
 });
 
 test("a reader who asked for less motion keeps the poster", async ({ page, request }) => {

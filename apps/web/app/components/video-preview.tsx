@@ -1,11 +1,13 @@
 import { cn } from "cn";
-import { PlayIcon } from "lucide-react";
+import { LoaderCircleIcon, PlayIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useBuffering } from "~/components/video-player/use-video-player";
 import { formatDuration } from "~/lib/media";
 
 /**
  * What a video tile adds on top of its poster: a badge saying it is one and how
- * long it runs, and the clip itself while the pointer rests on the tile.
+ * long it runs, and the clip itself while the pointer rests on the tile. The
+ * badge's icon turns into a spinner while that clip is slow to arrive.
  *
  * Render it inside the tile's link, which must be `relative` and sized by the
  * poster. It listens on that parent rather than asking every grid to thread
@@ -29,6 +31,8 @@ export function VideoPreview({
   const anchor = useRef<HTMLSpanElement>(null);
   const [hovered, setHovered] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [stalled, setStalled] = useState(false);
+  const buffering = useBuffering(stalled);
 
   useEffect(() => {
     const tile = anchor.current?.parentElement;
@@ -40,10 +44,12 @@ export function VideoPreview({
       if (event.pointerType !== "mouse") return;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       setHovered(true);
+      setStalled(true);
     }
     function leave() {
       setHovered(false);
       setPlaying(false);
+      setStalled(false);
     }
 
     tile.addEventListener("pointerenter", enter);
@@ -68,7 +74,14 @@ export function VideoPreview({
           playsInline
           autoPlay
           aria-hidden
-          onPlaying={() => setPlaying(true)}
+          onPlaying={() => {
+            setPlaying(true);
+            setStalled(false);
+          }}
+          onWaiting={() => setStalled(true)}
+          // Not left to `onPlaying`: a browser that refuses to autoplay never gets there.
+          onCanPlay={() => setStalled(false)}
+          onError={() => setStalled(false)}
           className={cn(
             "pointer-events-none absolute inset-0 size-full rounded-inherit outline-image object-cover transition-opacity duration-200",
             playing ? "opacity-100" : "opacity-0",
@@ -76,7 +89,7 @@ export function VideoPreview({
           )}
         />
       )}
-      <DurationBadge durationMs={durationMs} />
+      <DurationBadge durationMs={durationMs} loading={buffering} />
     </span>
   );
 }
@@ -85,9 +98,11 @@ export function VideoPreview({
 export function DurationBadge({
   durationMs,
   position = "right-2 bottom-2",
+  loading = false,
 }: {
   durationMs: number | null;
   position?: string;
+  loading?: boolean;
 }) {
   return (
     <span
@@ -96,7 +111,15 @@ export function DurationBadge({
         position,
       )}
     >
-      <PlayIcon className="size-2.5 fill-current" aria-hidden />
+      {loading ? (
+        <LoaderCircleIcon
+          data-testid="tile-video-loading"
+          className="size-2.5 animate-spin"
+          aria-hidden
+        />
+      ) : (
+        <PlayIcon className="size-2.5 fill-current" aria-hidden />
+      )}
       {durationMs !== null && formatDuration(durationMs)}
       <span className="sr-only">Video</span>
     </span>

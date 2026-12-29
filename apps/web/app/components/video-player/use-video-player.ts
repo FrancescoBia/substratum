@@ -72,7 +72,7 @@ export function useVideoPlayer(
   { durationMs, autoPlay }: { durationMs: number | null; autoPlay: boolean },
 ) {
   const [snapshot, setSnapshot] = useState(EMPTY);
-  const [buffering, setBuffering] = useState(false);
+  const buffering = useBuffering(snapshot.stalled);
   const audibleVolume = useRef(1);
 
   useEffect(() => {
@@ -100,15 +100,6 @@ export function useVideoPlayer(
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) set(video, { loop: false });
     else if (autoPlay) play(video);
   }, [video, autoPlay]);
-
-  useEffect(() => {
-    if (!snapshot.stalled) return;
-    const timer = setTimeout(() => setBuffering(true), BUFFERING_DELAY);
-    return () => {
-      clearTimeout(timer);
-      setBuffering(false);
-    };
-  }, [snapshot.stalled]);
 
   const duration = snapshot.duration || (durationMs ?? 0) / 1000;
 
@@ -145,6 +136,22 @@ export function useVideoPlayer(
       play(video);
     },
   };
+}
+
+/** True once a stall has lasted long enough to be worth a spinner. */
+export function useBuffering(stalled: boolean): boolean {
+  const [buffering, setBuffering] = useState(false);
+
+  useEffect(() => {
+    if (!stalled) return;
+    const timer = setTimeout(() => setBuffering(true), BUFFERING_DELAY);
+    return () => {
+      clearTimeout(timer);
+      setBuffering(false);
+    };
+  }, [stalled]);
+
+  return buffering;
 }
 
 /** Refused when the browser won't autoplay, which leaves the video paused and the play button showing. */

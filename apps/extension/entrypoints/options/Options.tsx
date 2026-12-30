@@ -52,7 +52,7 @@ export function Options() {
     if (!origin) {
       setStatus({
         kind: "bad",
-        message: "That doesn't look like a URL. Try http://localhost:3000",
+        message: "That doesn't look like a URL. Try http://localhost:4677",
       });
       return;
     }

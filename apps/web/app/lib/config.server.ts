@@ -114,8 +114,9 @@ export const trashPurgeIntervalMs = numberFromEnv(
 );
 
 function numberFromEnv(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (raw === undefined) return fallback;
+  const raw = process.env[name]?.trim();
+  // Number("") is 0, which for the Trash would mean purging it straight away.
+  if (!raw) return fallback;
 
   const value = Number(raw);
   if (!Number.isFinite(value) || value < 0) {

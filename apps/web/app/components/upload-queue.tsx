@@ -153,7 +153,7 @@ async function uploadOne(
     // A reverse proxy in front of the instance refused the body before the app
     // ever saw it — Cloudflare over 100 MB, or nginx's client_max_body_size.
     if (response.status === 413) {
-      return `${name}: that file is larger than your server's proxy allows — see the README on upload limits.`;
+      return `${name}: that file is larger than your server's proxy allows — see “Behind a reverse proxy” in the self-hosting guide.`;
     }
     if (response.status < 200 || response.status >= 300) {
       return `${name}: the server returned ${response.status}.`;

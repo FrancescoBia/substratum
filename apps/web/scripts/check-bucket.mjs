@@ -96,7 +96,7 @@ if (failed === 0) {
   console.log("\nAll good — this bucket can back the app.");
 } else {
   console.log(
-    `\n${failed} check(s) failed. "Troubleshooting a bucket" in the README covers the usual causes.`,
+    `\n${failed} check(s) failed. "Troubleshooting a bucket" in docs/self-hosting.md covers the usual causes.`,
   );
   process.exitCode = 1;
 }

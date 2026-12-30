@@ -47,7 +47,7 @@ Use the commits since the previous tag to choose the version (semver, still at 0
 
 If the developer named a version, use that, but say so if it disagrees with the rules above.
 
-The README's "Choosing a version" section says minor-version image tags start at v0.5. If this release is not v0.5.0, or is later than it, check that the sentence is still accurate.
+The "Choosing a version" section of `docs/self-hosting.md` says minor-version image tags start at v0.5. If this release is not v0.5.0, or is later than it, check that the sentence is still accurate.
 
 ## 3. Show the plan and get the go-ahead
 

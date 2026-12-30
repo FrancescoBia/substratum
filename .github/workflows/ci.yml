@@ -122,5 +122,5 @@ jobs:
           timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" smoke)" = healthy ]; do sleep 1; done' ||
             { docker inspect -f '{{json .State.Health}}' smoke; exit 1; }
 
-      # Runs the README's backup and restore commands, so they keep working.
+      # Runs the self-hosting guide's backup and restore commands, so they keep working.
       - run: node scripts/restore-test.mjs substratum:ci

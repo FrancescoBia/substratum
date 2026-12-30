@@ -1,5 +1,6 @@
 // Backs up a filled library and restores it into a new one, by running the
-// commands from the README's "Backing up" and "Restoring" sections as written.
+// commands from the "Backing up" and "Restoring" sections of docs/self-hosting.md
+// as written, on the compose file from the README's quickstart.
 // Everything it creates is in its own Compose projects, removed at the end.
 //
 //   node scripts/restore-test.mjs <image>
@@ -14,17 +15,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 const image = process.argv[2];
 assert.ok(image, "Usage: node scripts/restore-test.mjs <image>");
 
-const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 const picture = readFileSync(new URL("../apps/extension/public/icon/128.png", import.meta.url));
 const base = "http://localhost:4677";
 const owner = { email: "restore@substratum.test", password: "restore-test-password" };
 const BACKUP = "substratum-backup.tar.gz";
 
-/** The first code block of a language under a README heading. */
-function fromReadme(heading, language) {
-  const start = readme.indexOf(`\n${heading}\n`);
-  assert.notEqual(start, -1, `README has no "${heading}" section`);
-  const block = readme.slice(start).match(new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\`\`\``));
+/** The first code block of a language under a heading in one of the docs. */
+function fromDocs(file, heading, language) {
+  const doc = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const start = doc.indexOf(`\n${heading}\n`);
+  assert.notEqual(start, -1, `${file} has no "${heading}" section`);
+  const block = doc.slice(start).match(new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\`\`\``));
   assert.ok(block, `"${heading}" has no ${language} block`);
   return block[1];
 }
@@ -32,7 +33,7 @@ function fromReadme(heading, language) {
 function machine(name) {
   const cwd = mkdtempSync(join(tmpdir(), `substratum-${name}-`));
   const env = { ...process.env, COMPOSE_PROJECT_NAME: `substratum-${name}-${process.pid}` };
-  const compose = fromReadme("## Quickstart (self-hosting)", "yaml");
+  const compose = fromDocs("README.md", "## Quickstart (self-hosting)", "yaml");
   writeFileSync(join(cwd, "docker-compose.yml"), compose.replace(/image: .*/, `image: ${image}`));
   const run = (command) =>
     execFileSync("bash", ["-euo", "pipefail", "-c", command], {
@@ -116,6 +117,8 @@ function contents({ run }) {
   };
 }
 
+const backUp = fromDocs("docs/self-hosting.md", "### Backing up", "bash");
+const restore = fromDocs("docs/self-hosting.md", "### Restoring", "bash");
 const original = machine("backup");
 const restored = machine("restore");
 try {
@@ -125,11 +128,11 @@ try {
   const before = contents(original);
   assert.ok(before.files.includes("/original."), "no images were stored");
 
-  original.run(fromReadme("#### Backing up", "bash"));
+  original.run(backUp);
   original.run("docker compose stop app");
 
   copyFileSync(join(original.cwd, BACKUP), join(restored.cwd, BACKUP));
-  restored.run(fromReadme("#### Restoring", "bash"));
+  restored.run(restore);
   await ready();
 
   assert.deepEqual(contents(restored), before);
@@ -139,7 +142,7 @@ try {
 
   // Onto a library that's already there, it has to refuse rather than mix them.
   restored.run("docker compose stop app");
-  assert.throws(() => restored.run(fromReadme("#### Restoring", "bash")), /File exists/);
+  assert.throws(() => restored.run(restore), /File exists/);
 
   console.log("Restore test passed");
 } catch (error) {

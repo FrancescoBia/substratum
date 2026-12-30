@@ -1,6 +1,6 @@
 # AGENTS.md
 
-pnpm monorepo: `apps/web` (React Router 8 server + UI, SQLite/Drizzle), `apps/extension` (Chrome MV3, WXT), `apps/storybook`, `packages/ui` (design system), `packages/shared` (capture API types). The README covers product behaviour and commands. Read its "How it works" section before you change behaviour, because several omissions are deliberate.
+pnpm monorepo: `apps/web` (React Router 8 server + UI, SQLite/Drizzle), `apps/extension` (Chrome MV3, WXT), `apps/storybook`, `packages/ui` (design system), `packages/shared` (capture API types). The README covers product behaviour and commands; `docs/self-hosting.md` covers running an instance (`scripts/restore-test.mjs` runs its backup and restore commands, so CI fails if those headings or commands break). Read the README's "How it works" section before you change behaviour, because several omissions are deliberate.
 
 ## Don't touch user data
 

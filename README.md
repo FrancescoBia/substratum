@@ -1,6 +1,6 @@
 # Substratum
 
-Collect visual inspiration while you browse. Right-click any image or video, and it lands in your own self-hosted library — organized into boards and tags later, on your own time. Short videos — motion references, screen recordings — come in by upload too.
+Collect visual inspiration while you browse. Right-click any image or video, and it lands in your own self-hosted library — organized into boards later, on your own time. Short videos — motion references, screen recordings — come in by upload too.
 
 Substratum is two pieces: a **web app** you host yourself, and a **Chrome extension** that saves images and videos into it. One person per instance; boards you choose to publish become public pages.
 
@@ -8,7 +8,7 @@ Substratum is two pieces: a **web app** you host yourself, and a **Chrome extens
 > **Not production ready.** Substratum is in active development and not yet ready for production use.
 
 > **Status: v1 feature-complete.** Every surface in the design is built —
-> capture, upload, boards, tags, triage, trash, export, published boards, and
+> capture, upload, boards, triage, trash, export, published boards, and
 > image storage on either local disk or an S3-compatible bucket. The container
 > image is published to GHCR, and the extension is on the
 > [Chrome Web Store](https://chromewebstore.google.com/detail/substratum/ddccplpcigefckbilighclpnaacpaodn).
@@ -20,7 +20,7 @@ A few behaviours that aren't obvious from the outside:
 - **Nothing is deduplicated.** Saving the same image twice gives you two copies — Substratum never decides that two saves are "the same".
 - **Boards are views, not folders.** An image can sit on any number of boards, or none, and deleting a board never deletes the images on it.
 - **Published board URLs are frozen.** A board's public slug is generated the first time you publish it and never changes, so renaming the board won't break links people already have. You can edit a slug by hand, but that will.
-- **Published boards show images and source links only** — never your tags or notes.
+- **Published boards show images and source links only** — never your notes.
 - **Videos are kept exactly as uploaded.** MP4, MOV or WebM, with H.264, VP8 or VP9 inside, up to 95 MB. Nothing is transcoded, so the list is what every browser plays — HEVC, the iPhone camera's default, is refused with a note to export it as H.264, because most visitors to a published board couldn't play it. The extension saves a video the same way, as long as the page serves it as a file — most large sites stream video in pieces instead, and there's no file to save.
 - **Deleted images sit in the Trash for 30 days** — out of the stream, off every board, and off any public page — until they're purged automatically or you empty it by hand.
 
@@ -62,6 +62,21 @@ open its options, and point it at your instance URL. You only need to
 [build it yourself](apps/extension/README.md#loading-it-unpacked) if you want to change it.
 
 By default, everything — the SQLite database and your stored images — lives in the single `data` volume. Back that up and you've backed up your whole library.
+
+### Settings
+
+Everything is set with environment variables, in the `environment:` block of
+`docker-compose.yml`. Only `SUBSTRATUM_URL` matters to most instances:
+
+| Variable                              | Default                  |                                                                                                                      |
+| ------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `SUBSTRATUM_URL`                      | the request's origin     | The address you reach the instance on. Published board links are built from it.                                      |
+| `SUBSTRATUM_TRASH_RETENTION_DAYS`     | `30`                     | How many days a deleted image stays in the Trash before it's purged for good.                                        |
+| `SUBSTRATUM_ALLOW_INTERNAL_ADDRESSES` | `false`                  | Lets the extension [save from your own network](#saving-from-your-own-network).                                      |
+| `SUBSTRATUM_SECRET`                   | generated on first start | Signs the app's cookies. Left unset, it's kept in `secret.key` in the `data` volume. Changing it signs everyone out. |
+| `SUBSTRATUM_EXTENSION_ID`             | the Chrome Web Store's   | Only for a [fork of the extension](apps/extension/README.md#one-id-everywhere) built with a different key.           |
+
+The `S3_*` variables are covered in [Storing images in a bucket](#storing-images-in-a-bucket).
 
 ### Saving from your own network
 
@@ -375,6 +390,16 @@ volume and logs where it is. If it can't, it stops without changing anything. Th
 newest three are kept. They hold the database only, not your images, and sit on the
 same disk, so they're a way back from a bad upgrade rather than a backup.
 
+If you build the image yourself from this repo rather than pulling it, use:
+
+```bash
+docker compose up -d --build
+```
+
+Plain `docker compose up -d` reuses the existing image even when the Dockerfile
+has changed, which produces confusing failures — a container whose internals
+don't match the compose file it was started from.
+
 #### Choosing a version
 
 `:latest` moves to each new release. If you'd rather choose when to upgrade, set
@@ -395,7 +420,7 @@ If it did, the database has to go back too. With a backup from before the upgrad
 the `image:` line to the previous version and follow [Restoring](#restoring).
 
 Without one, use the snapshot the app took before migrating. It undoes everything
-since the upgrade: boards, tags and notes go back to how they were, and anything saved
+since the upgrade: boards and notes go back to how they were, and anything saved
 since is missing from the library. First set the `image:` line to the previous version,
 then stop the app and check the snapshot is there:
 
@@ -418,16 +443,6 @@ can roll back this way again:
 ```bash
 docker compose exec app rm -r /data/replaced
 ```
-
-If you build the image yourself from this repo rather than pulling it, use:
-
-```bash
-docker compose up -d --build
-```
-
-Plain `docker compose up -d` reuses the existing image even when the Dockerfile
-has changed, which produces confusing failures — a container whose internals
-don't match the compose file it was started from.
 
 ### Failed sign-ins
 
@@ -535,15 +550,15 @@ To restore:
 
 #### Export all
 
-**Export all** in the sidebar downloads a zip of your original images plus a
+**Export all**, under **Settings** in the sidebar, downloads a zip of your original images plus a
 `manifest.json` describing where each came from and how you'd organized it —
-boards, tags, notes. That's your escape hatch: everything is plain files and JSON,
+boards and notes. That's your escape hatch: everything is plain files and JSON,
 so nothing here holds your collection hostage. It's for portability rather than
 backups, since it excludes the Trash and won't restore an instance on its own.
 
 ## Development
 
-Requires Node 22+, pnpm, and ffmpeg — video uploads read and poster their files
+Requires Node 22.22+, pnpm, and ffmpeg — video uploads read and poster their files
 with `ffprobe` and `ffmpeg`, and the app won't start without both. The container
 image ships its own; anywhere else, install them (`brew install ffmpeg`, or your
 distro's package), or point `FFMPEG_PATH` and `FFPROBE_PATH` at the binaries if
@@ -577,6 +592,7 @@ bucket can't drag `pnpm test:e2e` into it.
 | `pnpm test:unit`   | Run the Vitest suite: colocated `*.test.ts` in Node, `*.browser.test.tsx` in headless Chromium              |
 | `pnpm test:e2e`    | Run every Playwright spec against a throwaway instance                                                      |
 | `pnpm shots`       | Regenerate just the screenshots in `apps/web/screenshots/`                                                  |
+| `pnpm storybook`   | Run Storybook on :6006                                                                                      |
 | `pnpm build`       | Build every workspace package                                                                               |
 | `pnpm typecheck`   | Typecheck every workspace package                                                                           |
 | `pnpm lint`        | Lint every workspace with oxlint                                                                            |
@@ -609,6 +625,7 @@ Layout:
 ```
 apps/web          the server: database, storage, ingest, public pages, UI
 apps/extension    the Chrome extension (MV3, built with WXT)
+apps/storybook    Storybook for the design system and the web app
 packages/ui       the design system: theme, shadcn primitives, cn
 packages/shared   types shared by the capture API
 ```

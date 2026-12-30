@@ -15,13 +15,15 @@ CI (`.github/workflows/ci.yml`) blocks on all of these, so run the relevant ones
 
 ```bash
 pnpm format:check   # blocking — run `pnpm format` to fix
+pnpm lint           # blocking on errors; warnings pass
 pnpm typecheck
 pnpm test:unit      # Vitest: Node unit tests + browser component tests (headless Chromium); needs ffmpeg/ffprobe
 pnpm test:e2e       # Playwright; needs ffmpeg/ffprobe on PATH; uses its own throwaway instance on :3100
 pnpm build
+pnpm release:check  # versions in sync across every package.json
 ```
 
-`pnpm lint` reports warnings only and doesn't block. Don't add new warnings.
+Correctness rules in `.oxlintrc.json` are errors, so they fail CI. Warnings don't, but don't add new ones.
 
 ## Conventions that aren't obvious
 
@@ -47,7 +49,7 @@ pnpm build
 
 ## Other rules
 
-- **Always install Shadcn components using the official CLI commands** e.g. `pnpm dlx shadcn@latest add tooltip`. (I.e. never manually create the code of the component.)
+- **Always install Shadcn components using the official CLI commands**, with the version pinned in `packages/ui`: `cd packages/ui && pnpm exec shadcn add tooltip`. (I.e. never manually create the code of the component.)
 - **Import Lucide icons with the `...Icon` prefix** e.g. `GlobeIcon`, not `Globe`.
 - **Use sentence case for UI copy** (buttons, headings, labels, aria labels, toasts), e.g. "Save changes", not "Save Changes". Named places in the app (Stream, Triage, Trash) and the product name keep their capital.
 - **Use `cn()` when you need to concatenate classes** e.g. `<div className={cn("bg-foreground", isActive ? "text-primary" : "text-foreground" )}>`.
